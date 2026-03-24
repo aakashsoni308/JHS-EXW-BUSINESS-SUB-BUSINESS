@@ -1,0 +1,103 @@
+FUNCTION zscm_get_shp_dtls .
+*"----------------------------------------------------------------------
+*"  DELTA BLOCK: Business/Sub-business override from ZLOG_EXEC_VAR
+*"  Guideline: NetWeaver 7.31 compatible, no SELECT *, no hardcoding
+*"----------------------------------------------------------------------
+
+" BEGIN: Cursor Generated Code
+" 1) Add below declarations in declaration section
+TYPES: BEGIN OF lty_cfg_business,
+         name        TYPE zlog_exec_var-name,
+         active      TYPE zlog_exec_var-active,
+         shtyp       TYPE zlog_exec_var-shtyp,      " If system uses SHTYPE, adjust field
+         matkl       TYPE zlog_exec_var-matkl,      " If system uses ZZPMATKL1, adjust field
+         remarks     TYPE zlog_exec_var-remarks,    " business_id
+         ewb_uom_d   TYPE zlog_exec_var-ewb_uom_d,  " subusiness_id
+       END OF lty_cfg_business.
+
+DATA: lt_cfg_business    TYPE TABLE OF lty_cfg_business,
+      lw_cfg_business    TYPE lty_cfg_business,
+      lw_item_output_bus TYPE zscm_jhs_shp_item_s,
+      lv_header_matkl    TYPE mara-matkl.
+
+CONSTANTS: lc_business_exw TYPE zlog_exec_var-name VALUE 'JHS_BUSINESS_EXW'.
+" END: Cursor Generated Code
+
+
+" BEGIN: Cursor Generated Code
+" 2) Load active config rows once (outside output header loop)
+CLEAR lt_cfg_business[].
+SELECT name
+       active
+       shtyp
+       matkl
+       remarks
+       ewb_uom_d
+  FROM zlog_exec_var CLIENT SPECIFIED
+  INTO TABLE lt_cfg_business
+  WHERE mandt  = sy-mandt
+    AND name   = lc_business_exw
+    AND active = 'X'.
+IF sy-subrc = 0.
+  SORT lt_cfg_business BY shtyp matkl.
+ENDIF.
+" END: Cursor Generated Code
+
+
+" BEGIN: Cursor Generated Code
+" 3) Replace only business assignment part in final ET_HEADER loop
+LOOP AT et_header ASSIGNING <ls_header>.
+  IF <ls_header> IS ASSIGNED.
+
+    CLEAR lv_header_matkl.
+    lv_header_matkl = <ls_header>-matkl.
+
+    " Fallback: derive MATKL from ET_ITEMS if header MATKL is initial
+    IF lv_header_matkl IS INITIAL.
+      READ TABLE et_items INTO lw_item_output_bus
+        WITH KEY shnumber = <ls_header>-shnumber BINARY SEARCH.
+      IF sy-subrc = 0.
+        lv_header_matkl = lw_item_output_bus-matkl.
+      ENDIF.
+    ENDIF.
+
+    CLEAR lw_cfg_business.
+    READ TABLE lt_cfg_business INTO lw_cfg_business
+      WITH KEY shtyp = <ls_header>-shtyp
+               matkl = lv_header_matkl
+      BINARY SEARCH.
+    IF sy-subrc = 0.
+      <ls_header>-business_id   = lw_cfg_business-remarks.
+      <ls_header>-subusiness_id = lw_cfg_business-ewb_uom_d.
+      CONTINUE. " Skip FM call for configured combination
+    ENDIF.
+
+    " Existing fallback behavior
+    CLEAR lw_tknum.
+    lw_tknum-tknum = <ls_header>-shnumber.
+    APPEND lw_tknum TO lt_tknum.
+
+    CALL FUNCTION 'Z_SCM_GET_BUSINESS'
+      EXPORTING
+        it_tknum       = lt_tknum
+      IMPORTING
+        et_bus_details = lt_bus_details.
+    IF sy-subrc = 0.
+      IF lt_bus_details IS NOT INITIAL.
+        CLEAR lw_bus_details.
+        READ TABLE lt_bus_details INTO lw_bus_details INDEX 1.
+        IF sy-subrc = 0.
+          <ls_header>-business_id   = lw_bus_details-business_id.
+          <ls_header>-subusiness_id = lw_bus_details-subusiness_id.
+          <ls_header>-subformat_code = lw_bus_details-subformat_code.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    CLEAR: lt_bus_details[], lt_tknum[].
+  ENDIF.
+ENDLOOP.
+" END: Cursor Generated Code
+
+ENDFUNCTION.
+

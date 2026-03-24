@@ -1,0 +1,2213 @@
+FUNCTION zscm_get_shp_dtls .
+*"----------------------------------------------------------------------
+*"*"Local Interface:
+*"  IMPORTING
+*"     VALUE(IT_INPUT1) TYPE  ZSCM_JHS_SHP_DTLS_INPUT OPTIONAL
+*"     VALUE(IT_INPUT2) TYPE  ZSCM_JHS_SHP_DTLS_INPUT_2 OPTIONAL
+*"  EXPORTING
+*"     VALUE(ET_HEADER) TYPE  ZSCM_JHS_SHP_HEADER
+*"     VALUE(ET_ITEMS) TYPE  ZSCM_JHS_SHP_ITEM
+*"     VALUE(ET_DEVICE_DETAILS) TYPE  ZSCM_JHS_SHP_DEVICE_DETAILS
+*"     VALUE(ET_RETURN) TYPE  BAPIRET2_T
+*"----------------------------------------------------------------------
+*"*"Local Interface:
+*  Create Date         : 27.05.2024
+* Technical Author    : Vankudoth Rajkumar.
+* Functional Author   : Aakash Soni / Bibuthi Padan
+*----------------------------------------------------------------------*
+* Description  : FM to get Shipment detials for VFS Vendors
+*"----------------------------------------------------------------------
+
+  TYPES: BEGIN OF lty_yttstx0001,
+          area          TYPE yttstx0001-area,
+          report_no     TYPE yttstx0001-report_no,
+          truck_no      TYPE yttstx0001-truck_no,
+          shnumber      TYPE yttstx0001-shnumber,
+          transptrcd    TYPE yttstx0001-transptrcd,
+          reject_res    TYPE yttstx0001-reject_res,
+          trk_purpos    TYPE yttstx0001-trk_purpos,
+          truck_type    TYPE yttstx0001-truck_type,
+          mg_exit_dt    TYPE yttstx0001-mg_exit_dt,
+          mg_exit_tm    TYPE yttstx0001-mg_exit_tm,
+          function      TYPE yttstx0001-function,
+          driver        TYPE yttstx0001-driver,
+          licno         TYPE yttstx0001-licno,
+          mobno         TYPE yttstx0001-mobno,
+          co_driver      TYPE yttstx0001-co_driver,
+        END OF lty_yttstx0001.
+
+  TYPES: BEGIN OF lty_ylicm,
+          licno TYPE ylicm-licno,
+          state TYPE ylicm-state,
+          zname1 TYPE ylicm-zname1,
+          tel_number TYPE ylicm-tel_number,
+          aadhar_no TYPE ylicm-aadhar_no,
+        END OF lty_ylicm.
+
+  TYPES: BEGIN OF lty_lfa1,
+          lifnr TYPE lfa1-lifnr,
+          name1 TYPE lfa1-name1,
+        END OF lty_lfa1.
+
+  TYPES: BEGIN OF lty_zvtsveh,
+          vehicle     TYPE zvtsveh-vehicle,
+          device      TYPE zvtsveh-device,
+          validtill   TYPE zvtsveh-validtill,
+          uinst_dt    TYPE zvtsveh-uinst_dt,
+          dest_vendor TYPE zvtsveh-dest_vendor,
+        END OF lty_zvtsveh.
+
+  TYPES: BEGIN OF lty_yttstx0002,
+          area TYPE yttstx0002-area,
+          report_no TYPE yttstx0002-report_no,
+          dlivry_no TYPE yttstx0002-dlivry_no,
+          mat_code TYPE yttstx0002-mat_code,
+          lr_no TYPE yttstx0002-lr_no,
+          delivery TYPE yttstx0002-delivery,
+          billno TYPE yttstx0002-billno,
+          shnumber TYPE yttstx0002-shnumber,
+        END OF lty_yttstx0002.
+
+  TYPES: BEGIN OF lty_vttk,
+          tknum TYPE vttk-tknum,
+          shtyp TYPE vttk-shtyp,
+          route TYPE vttk-route,
+        END OF lty_vttk.
+
+  TYPES: BEGIN OF lty_oigs,
+          shnumber TYPE oigs-shnumber,
+          shtype TYPE oigs-shtype,
+          route TYPE oigs-route,
+        END OF lty_oigs.
+
+  TYPES: BEGIN OF lty_route,
+         route TYPE route,
+         END OF lty_route.
+
+  TYPES: BEGIN OF lty_tvro,
+          route TYPE tvro-route,
+          distz TYPE tvro-distz,
+          routid TYPE tvro-routid,
+        END OF lty_tvro.
+
+
+  TYPES: BEGIN OF lty_vbap,
+          vbeln TYPE vbap-vbeln,
+          werks TYPE vbap-werks,
+        END OF lty_vbap.
+
+  TYPES: BEGIN OF lty_ekko,
+          ebeln TYPE ekko-ebeln,
+          reswk TYPE ekko-reswk,
+        END OF lty_ekko.
+
+  TYPES: BEGIN OF lty_werks,
+         werks TYPE werks_d,
+         END OF lty_werks.
+
+  TYPES: BEGIN OF lty_t001w,
+          werks TYPE t001w-werks,
+          name1 TYPE t001w-name1,
+          kunnr TYPE kunnr_wk,    " added by omkar more on 08.10.2024 CD:8076776 TR:RD2K9A4X6I
+          adrnr TYPE t001w-adrnr,
+        END OF lty_t001w.
+
+  TYPES: BEGIN OF lty_adrc,
+          addrnumber TYPE adrc-addrnumber,
+          name1 TYPE adrc-name1,
+          name2 TYPE adrc-name2,
+          name3 TYPE adrc-name3,
+          city1 TYPE adrc-city1,
+          city2 TYPE adrc-city2,
+        END OF lty_adrc.
+
+  TYPES: BEGIN OF lty_makt,
+          matnr TYPE makt-matnr,
+          maktx TYPE makt-maktx,
+        END OF lty_makt.
+
+  TYPES: BEGIN OF lty_mara,
+          matnr TYPE mara-matnr,
+          mtart TYPE mara-mtart,
+          matkl TYPE mara-matkl,
+          mfrgr TYPE mara-mfrgr,
+        END OF lty_mara.
+
+
+  TYPES: BEGIN OF lty_vbrk,
+          vbeln TYPE vbrk-vbeln,
+          fkdat TYPE vbrk-fkdat,
+        END OF lty_vbrk.
+
+  TYPES: BEGIN OF lty_ekpo,
+          ebeln TYPE ekpo-ebeln,
+          werks TYPE ekpo-werks,
+        END OF lty_ekpo.
+
+  TYPES: BEGIN OF lty_vbpa,
+          vbeln TYPE vbpa-vbeln,
+          parvw TYPE vbpa-parvw,
+          kunnr TYPE vbpa-kunnr,
+        END OF lty_vbpa.
+
+  TYPES: BEGIN OF lty_kna1,
+          kunnr TYPE kna1-kunnr,
+          name1 TYPE kna1-name1,
+          adrnr TYPE kna1-adrnr,
+        END OF lty_kna1.
+
+  TYPES: BEGIN OF lty_zsce_ewb_hdr,
+          vbeln TYPE zsce_ewb_hdr-vbeln,
+          ewb_no TYPE zsce_ewb_hdr-ewb_no,
+          ewb_status TYPE zsce_ewb_hdr-ewb_status,
+          api_ewbvalidityto TYPE zsce_ewb_hdr-api_ewbvalidityto,
+        END OF lty_zsce_ewb_hdr.
+
+  TYPES: BEGIN OF lty_zlog_exec_var,
+          name TYPE zlog_exec_var-name,
+          active TYPE zlog_exec_var-active,
+          remarks TYPE zlog_exec_var-remarks,
+        END OF lty_zlog_exec_var.
+
+  "I/B Scenario
+  TYPES: BEGIN OF lty_vttk_ib,
+          tknum TYPE vttk-tknum,
+          shtyp TYPE vttk-shtyp,
+          erdat TYPE vttk-erdat,
+          erzet TYPE vttk-erzet,
+          route TYPE vttk-route,
+          tdlnr TYPE vttk-tdlnr,
+        END OF lty_vttk_ib.
+
+
+  TYPES: BEGIN OF lty_oigsv_ib,
+          shnumber TYPE oigsv-shnumber,
+          carrier TYPE oigsv-carrier,
+          route   TYPE oigsv-route,  "+vankudoth rajkumar/aakash soni cd/tr: RD2K9A4X6I/8076776.
+        END OF lty_oigsv_ib.
+
+  TYPES: BEGIN OF lty_lfa1_ib,
+          lifnr TYPE lfa1-lifnr,
+          name1 TYPE lfa1-name1,
+          adrnr TYPE lfa1-adrnr,
+        END OF lty_lfa1_ib.
+
+
+  TYPES: BEGIN OF lty_oigs_ib,
+          shnumber TYPE oigs-shnumber,
+          shtype TYPE oigs-shtype,
+          route TYPE oigs-route,
+        END OF lty_oigs_ib.
+
+*  TYPES: BEGIN OF lty_tvrab_ib,
+*          route TYPE tvrab-route,
+*          distz TYPE tvrab-distz,
+*        END OF lty_tvrab_ib.
+  TYPES: BEGIN OF lty_tvro_ib,
+          route TYPE tvro-route,
+          distz TYPE tvro-distz,
+          routid TYPE tvro-routid,
+        END OF lty_tvro_ib.
+
+  TYPES: BEGIN OF lty_ekko_ib,
+          ebeln TYPE ekko-ebeln,
+          lifnr TYPE ekko-lifnr,
+          reswk TYPE reswk,"Added by SN Das CD:8079953
+        END OF lty_ekko_ib.
+
+  TYPES: BEGIN OF lty_adrc_ib,
+          addrnumber TYPE adrc-addrnumber,
+          name1 TYPE adrc-name1,
+          name2 TYPE adrc-name2,
+          name3 TYPE adrc-name3,
+          city1 TYPE adrc-city1,
+          city2 TYPE adrc-city2,
+          post_code1 TYPE adrc-post_code1,
+        END OF lty_adrc_ib.
+
+  TYPES: BEGIN OF lty_ekpo_ib,
+          ebeln TYPE ekpo-ebeln,
+          matnr TYPE ekpo-matnr,
+          werks TYPE ekpo-werks,
+        END OF lty_ekpo_ib.
+
+  TYPES: BEGIN OF lty_mara_ib,
+          matnr TYPE mara-matnr,
+          mtart TYPE mara-mtart,
+          matkl TYPE mara-matkl,
+          mfrgr TYPE mara-mfrgr,
+        END OF lty_mara_ib.
+
+  TYPES: BEGIN OF lty_makt_ib,
+          matnr TYPE makt-matnr,
+          maktx TYPE makt-maktx,
+        END OF lty_makt_ib.
+
+
+  TYPES: BEGIN OF lty_t001w_ib,
+          werks TYPE t001w-werks,
+          name1 TYPE t001w-name1,
+          kunnr TYPE kunnr_wk,    " added by omkar more on 08.10.2024 CD:8076776 TR:RD2K9A4X6I
+          adrnr TYPE t001w-adrnr,
+        END OF lty_t001w_ib.
+
+  TYPES: BEGIN OF lty_zvtsveh_ib,
+          vehicle TYPE zvtsveh-vehicle,
+          device TYPE zvtsveh-device,
+          validtill TYPE zvtsveh-validtill,
+          uinst_dt TYPE zvtsveh-uinst_dt,
+          dest_vendor TYPE zvtsveh-dest_vendor,
+        END OF lty_zvtsveh_ib.
+
+  TYPES: BEGIN OF lty_lfa1_zvts,
+         lifnr TYPE lfa1-lifnr,
+         name1 TYPE lfa1-name1,
+         END OF lty_lfa1_zvts.
+
+  TYPES: BEGIN OF lty_yttstm0001_ib,
+          truck_no TYPE yttstm0001-truck_no,
+          truck_type TYPE yttstm0001-truck_type,
+        END OF lty_yttstm0001_ib.
+
+  TYPES: BEGIN OF lty_oigsi_ib,
+  shnumber TYPE oigsi-shnumber,
+  shitem TYPE oigsi-shitem,
+  doc_number TYPE oigsi-doc_number,
+END OF lty_oigsi_ib.
+
+  TYPES: BEGIN OF lty_vttp_ib,
+          tknum TYPE vttp-tknum,
+          tpnum TYPE vttp-tpnum,
+          vbeln TYPE vttp-vbeln,
+        END OF lty_vttp_ib.
+
+  TYPES: BEGIN OF lty_zptc_lrpo_ib,
+          lr_no TYPE zptc_lrpo-lr_no,
+          lr_itemno TYPE zptc_lrpo-lr_itemno,
+          exnum TYPE zptc_lrpo-exnum,
+          exdat TYPE zptc_lrpo-exdat,
+          vbeln_d TYPE zptc_lrpo-vbeln_d,
+        END OF lty_zptc_lrpo_ib,
+
+        BEGIN OF lty_oigsv_ob, "added by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+         shnumber type 	oig_shnum,
+         veh_nr	  type  oig_vehnr,
+         route    type  oig_routev,
+        END OF lty_oigsv_ob.
+
+*  boc by madhvi
+  TYPES : BEGIN OF lty_zptc_lrpo,
+          lr_no TYPE ylrno,
+          exnum TYPE xblnr_v1,
+          created_tm TYPE erzet,
+          END OF lty_zptc_lrpo.
+
+  DATA : lt_zptc_lrpo TYPE TABLE OF lty_zptc_lrpo,
+         lw_zptc_lrpo TYPE lty_zptc_lrpo.
+
+  DATA : ltr_exnum TYPE RANGE OF xblnr_v1,
+         lwr_exnum LIKE LINE OF ltr_exnum.
+*eoc by madhvi
+
+  DATA: lw_return               TYPE bapiret2,
+        lt_report_area          TYPE zscm_jhs_shp_dtls_input,
+        lw_report_area          TYPE zscm_jhs_shp_dtls_input_s,
+        lt_yttstx0001           TYPE TABLE OF lty_yttstx0001,
+        lt_yttstx0001_t         TYPE TABLE OF lty_yttstx0001,
+        lw_yttstx0001           TYPE lty_yttstx0001,
+        lt_ylicm                TYPE TABLE OF lty_ylicm,
+        lt_ylicm_co             TYPE TABLE OF lty_ylicm,
+        lw_ylicm                TYPE lty_ylicm,
+        lt_lfa1                 TYPE TABLE OF lty_lfa1,
+        lt_lfa1_d               TYPE TABLE OF lty_lfa1,
+        lw_lfa1                 TYPE lty_lfa1,
+        lw_lfa1_d               TYPE lty_lfa1,
+        lt_zvtsveh              TYPE TABLE OF lty_zvtsveh,
+        lt_zvtsveh_t            TYPE TABLE OF lty_zvtsveh,
+        lw_zvtsveh              TYPE lty_zvtsveh,
+        lt_yttstx0002           TYPE TABLE OF lty_yttstx0002,
+        lt_yttstx0002_t         TYPE TABLE OF lty_yttstx0002,
+        lw_yttstx0002           TYPE lty_yttstx0002,
+        lt_vttk                 TYPE TABLE OF lty_vttk,
+        lw_vttk                 TYPE lty_vttk,
+        lt_oigs                 TYPE TABLE OF lty_oigs,
+        lw_oigs                 TYPE lty_oigs,
+        lt_route                TYPE TABLE OF lty_route,
+        lw_route                TYPE lty_route,
+        lt_tvro                TYPE TABLE OF lty_tvro,
+        lw_tvro                TYPE lty_tvro,
+        lt_vbap                 TYPE TABLE OF lty_vbap,
+        lw_vbap                 TYPE lty_vbap,
+        lt_ekko                 TYPE TABLE OF lty_ekko,
+        lw_ekko                 TYPE lty_ekko,
+        lt_werks                TYPE TABLE OF lty_werks,
+        lw_werks                TYPE lty_werks,
+        lt_t001w                TYPE TABLE OF lty_t001w,
+        lt_t001w_ekpo           TYPE TABLE OF lty_t001w,
+        lt_t001w_ekpo_t         TYPE TABLE OF lty_t001w,
+        lt_t001w_t              TYPE TABLE OF lty_t001w,
+        lw_t001w                TYPE lty_t001w,
+        lw_t001w_ekpo           TYPE lty_t001w,
+        lt_adrc                 TYPE TABLE OF lty_adrc,
+        lt_adrc_ekpo            TYPE TABLE OF lty_adrc,
+        lt_adrc_kna1            TYPE TABLE OF lty_adrc,
+        lw_adrc                 TYPE lty_adrc,
+        lw_adrc_ekpo            TYPE lty_adrc,
+        lw_adrc_kna1            TYPE lty_adrc,
+        lt_makt                 TYPE TABLE OF lty_makt,
+        lw_makt                 TYPE lty_makt,
+        lt_mara                 TYPE TABLE OF lty_mara,
+        lw_mara                 TYPE lty_mara,
+        lt_vbrk                 TYPE TABLE OF lty_vbrk,
+        lw_vbrk                 TYPE lty_vbrk,
+        lt_ekpo                 TYPE TABLE OF lty_ekpo,
+        lt_ekpo_t               TYPE TABLE OF lty_ekpo,
+        lw_ekpo                 TYPE lty_ekpo,
+        lt_vbpa                 TYPE TABLE OF lty_vbpa,
+        lt_vbpa_t               TYPE TABLE OF lty_vbpa,
+        lw_vbpa                 TYPE lty_vbpa,
+        lw_parvw                TYPE parvw,
+        lt_kna1                 TYPE TABLE OF lty_kna1,
+        lt_kna1_t               TYPE TABLE OF lty_kna1,
+        lw_kna1                 TYPE lty_kna1,
+        lt_zsce_ewb_hdr         TYPE TABLE OF lty_zsce_ewb_hdr,
+        lw_zsce_ewb_hdr         TYPE lty_zsce_ewb_hdr,
+        lt_zlog_exec_var        TYPE TABLE OF lty_zlog_exec_var,
+        lw_zlog_exec_var        TYPE lty_zlog_exec_var,
+        lt_zlog_exec_var_bus    TYPE TABLE OF zlog_exec_var,
+        lw_zlog_exec_var_bus    TYPE zlog_exec_var,
+        lw_header_output        TYPE zscm_jhs_shp_header_s,
+        lw_item_output          TYPE zscm_jhs_shp_item_s,
+        lw_item_output_bus      TYPE zscm_jhs_shp_item_s,
+        lv_origin_address       TYPE char200,
+        lv_dest_address         TYPE char200,
+        lv_header_matkl         TYPE mara-matkl,
+        lv_bus_found            TYPE abap_bool,
+        lw_device_details       TYPE zscm_jhs_shp_device_details_s,
+        lv_tabix                TYPE sy-tabix,
+        lt_oigsv_ob             TYPE TABLE OF lty_oigsv_ob, "added by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+        lw_oigsv_ob             TYPE lty_oigsv_ob.          "added by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+
+  "I/B Scenario
+  DATA: lt_input_ib             TYPE zscm_jhs_shp_dtls_input_2,
+        lw_input_ib             TYPE zscm_jhs_shp_dtls_input_2s,
+        lt_vttk_ib              TYPE TABLE OF lty_vttk_ib,
+        lt_vttk_ib_t            TYPE TABLE OF lty_vttk_ib,
+        lw_vttk_ib              TYPE lty_vttk_ib,
+        lt_oigsv_ib             TYPE TABLE OF lty_oigsv_ib,
+        lt_oigsv_ib_t           TYPE TABLE OF lty_oigsv_ib,
+        lw_oigsv_ib             TYPE lty_oigsv_ib,
+        lt_lfa1_ib              TYPE TABLE OF lty_lfa1_ib,
+        lt_lfa1_ib_on           TYPE TABLE OF lty_lfa1_ib,
+        lt_lfa1_ib_on_t         TYPE TABLE OF lty_lfa1_ib,
+        lw_lfa1_ib              TYPE lty_lfa1_ib,
+        lw_lfa1_ib_on           TYPE lty_lfa1_ib,
+        lt_oigs_ib              TYPE TABLE OF lty_oigs_ib,
+        lt_oigs_ib_t            TYPE TABLE OF lty_oigs_ib,
+        lw_oigs_ib              TYPE lty_oigs_ib,
+        lt_tvro_ib              TYPE TABLE OF lty_tvro_ib,
+        lw_tvro_ib              TYPE lty_tvro_ib,
+        lt_ekko_ib              TYPE TABLE OF lty_ekko_ib,
+        lt_ekko_ib_t            TYPE TABLE OF lty_ekko_ib,
+        lw_ekko_ib              TYPE lty_ekko_ib,
+        lt_adrc_ib_oa           TYPE TABLE OF lty_adrc_ib,
+        lw_adrc_ib_oa           TYPE lty_adrc_ib,
+        lt_adrc_ib_da           TYPE TABLE OF lty_adrc_ib,
+        lw_adrc_ib_da           TYPE lty_adrc_ib,
+        lt_ekpo_ib              TYPE TABLE OF lty_ekpo_ib,
+        lt_ekpo_ib_t            TYPE TABLE OF lty_ekpo_ib,
+        lw_ekpo_ib              TYPE lty_ekpo_ib,
+        lt_mara_ib              TYPE TABLE OF lty_mara_ib,
+        lt_mara_ib_t            TYPE TABLE OF lty_mara_ib,
+        lw_mara_ib              TYPE lty_mara_ib,
+        lt_t001w_ib             TYPE TABLE OF lty_t001w_ib,
+        lt_t001w_ib_t           TYPE TABLE OF lty_t001w_ib,
+        lw_t001w_ib             TYPE lty_t001w_ib,
+        lt_zvtsveh_ib           TYPE TABLE OF lty_zvtsveh_ib,
+        lt_zvtsveh_ib_t         TYPE TABLE OF lty_zvtsveh_ib,
+        lw_zvtsveh_ib           TYPE lty_zvtsveh_ib,
+        lt_lfa1_zvts            TYPE TABLE OF lty_lfa1_zvts,
+        lw_lfa1_zvts            TYPE lty_lfa1_zvts,
+        lw_header_output_ib     TYPE zscm_jhs_shp_header_s,
+        lw_item_output_ib       TYPE zscm_jhs_shp_item_s,
+        lv_origin_address_ib    TYPE char200,
+        lv_dest_address_ib      TYPE char200,
+        lw_device_details_ib    TYPE zscm_jhs_shp_device_details_s,
+        lt_yttstm0001_ib        TYPE TABLE OF lty_yttstm0001_ib,
+        lw_yttstm0001_ib        TYPE lty_yttstm0001_ib,
+        lt_makt_ib              TYPE TABLE OF lty_makt_ib,
+        lw_makt_ib              TYPE lty_makt_ib,
+        lt_oigsi_ib             TYPE TABLE OF lty_oigsi_ib,
+        lt_oigsi_ib_t           TYPE TABLE OF lty_oigsi_ib,
+        lw_oigsi_ib             TYPE lty_oigsi_ib,
+        lt_vttp_ib              TYPE TABLE OF lty_vttp_ib,
+        lt_vttp_ib_t            TYPE TABLE OF lty_vttp_ib,
+        lw_vttp_ib              TYPE lty_vttp_ib,
+        lt_zptc_lrpo_ib         TYPE TABLE OF lty_zptc_lrpo_ib,
+        lw_zptc_lrpo_ib         TYPE lty_zptc_lrpo_ib,
+        lv_tabix_v              TYPE sy-tabix.
+
+  TYPES: BEGIN OF lty_yttstm0001,
+            truck_no TYPE yttstm0001-truck_no,
+            licno TYPE yttstm0001-licno,
+          END OF lty_yttstm0001.
+
+  TYPES: BEGIN OF lty_ylicm_ib,
+          licno TYPE ylicm-licno,
+          tel_number TYPE ylicm-tel_number,
+        END OF lty_ylicm_ib.
+
+
+  DATA: lt_yttstm0001 TYPE TABLE OF lty_yttstm0001,
+        lt_yttstm0001_t TYPE TABLE OF lty_yttstm0001,
+        lw_yttstm0001 TYPE lty_yttstm0001,
+        lt_ylicm_ib TYPE TABLE OF lty_ylicm_ib,
+        lw_ylicm_ib TYPE lty_ylicm_ib.
+
+  CONSTANTS : lc_parvw            TYPE parvw VALUE 'SH',
+              lc_trip_start       TYPE zlog_exec_var-name VALUE 'JHS_AUTO_TRIP_START',
+              lc_trip_end         TYPE zlog_exec_var-name VALUE 'JHS_AUTO_TRIP_END',
+              lc_trackin_source   TYPE zlog_exec_var-name VALUE 'JHS_TRACKIN_SOURCE',
+              lc_business_exw     TYPE zlog_exec_var-name VALUE 'JHS_BUSINESS_EXW'.
+
+  """BOC BY kalpesh/Akash 16.10.2024
+  DATA : lt_tknum TYPE zscm_ship_tt,
+       lw_tknum TYPE zscm_ship_st,
+       lt_bus_details TYPE zbus_subbus_details_t,
+       lw_bus_details TYPE zbus_subbus_details.
+  FIELD-SYMBOLS : <ls_header> TYPE zscm_jhs_shp_header_s.
+  FIELD-SYMBOLS : <lv_cfg_shtype> TYPE any,
+                  <lv_cfg_matkl>  TYPE any.
+  """EOC BY kalpesh/Akash 16.10.2024
+  CLEAR lt_zlog_exec_var[].
+  SELECT name
+         active
+         remarks
+         FROM zlog_exec_var CLIENT SPECIFIED
+         INTO TABLE lt_zlog_exec_var
+         WHERE mandt = sy-mandt
+         AND name IN (lc_trip_start,lc_trip_end,lc_trackin_source)
+         AND active = 'X'.
+  IF sy-subrc = 0.
+    SORT lt_zlog_exec_var BY name active.
+  ENDIF.
+
+  CLEAR lt_zlog_exec_var_bus[].
+  SELECT *
+         FROM zlog_exec_var CLIENT SPECIFIED
+         INTO TABLE lt_zlog_exec_var_bus
+         WHERE mandt = sy-mandt
+           AND name = lc_business_exw
+           AND active = 'X'.
+
+  IF it_input1[] IS INITIAL AND it_input2[] IS INITIAL.
+    CLEAR: et_return,lw_return.
+    lw_return-type = 'E'.
+    lw_return-message = text-007.
+    APPEND lw_return TO et_return.
+    CLEAR lw_return.
+  ENDIF.
+
+  IF it_input1[] IS NOT INITIAL.
+    CLEAR lt_report_area[].
+    lt_report_area[] = it_input1[].
+    SORT lt_report_area BY area report_no.
+    DELETE ADJACENT DUPLICATES FROM lt_report_area COMPARING area report_no.
+    IF lt_report_area[] IS NOT INITIAL.
+      CLEAR lt_yttstx0001[].
+      SELECT area
+             report_no
+             truck_no
+             shnumber
+             transptrcd
+             reject_res
+             trk_purpos
+             truck_type
+             mg_exit_dt
+             mg_exit_tm
+             function
+             driver
+             licno
+             mobno
+             co_driver
+             FROM yttstx0001 CLIENT SPECIFIED
+             INTO TABLE lt_yttstx0001
+             FOR ALL ENTRIES IN lt_report_area
+             WHERE mandt = sy-mandt AND
+                   report_no = lt_report_area-report_no
+         %_HINTS ORACLE 'INDEX("YTTSTX0001""YTTSTX0001~Y02")'.
+*             AND area = lt_report_area-area
+*             AND function = 'MGX'.
+      IF sy-subrc = 0.
+        SORT lt_yttstx0001 BY area report_no.
+        DELETE lt_yttstx0001 WHERE function NE 'MGX'.
+        DELETE lt_yttstx0001 WHERE reject_res NE ' '.
+        CLEAR lt_yttstx0001_t[].
+        lt_yttstx0001_t[] = lt_yttstx0001[].
+        SORT lt_yttstx0001_t BY transptrcd.
+        DELETE ADJACENT DUPLICATES FROM lt_yttstx0001_t COMPARING transptrcd.
+        IF lt_yttstx0001_t[] IS NOT INITIAL.
+          CLEAR lt_lfa1[].
+          SELECT lifnr
+                 name1
+                 FROM lfa1 CLIENT SPECIFIED
+                 INTO TABLE lt_lfa1
+                 FOR ALL ENTRIES IN lt_yttstx0001_t
+                 WHERE mandt = sy-mandt
+                 AND lifnr = lt_yttstx0001_t-transptrcd.
+          IF sy-subrc = 0.
+            SORT lt_lfa1 BY lifnr.
+            DELETE ADJACENT DUPLICATES FROM lt_lfa1 COMPARING lifnr.
+          ENDIF.
+
+        ENDIF.
+        CLEAR lt_yttstx0001_t[].
+        lt_yttstx0001_t[] = lt_yttstx0001[].
+        SORT lt_yttstx0001_t BY truck_no mg_exit_dt.
+        DELETE ADJACENT DUPLICATES FROM lt_yttstx0001_t COMPARING truck_no mg_exit_dt.
+        IF lt_yttstx0001_t[] IS NOT INITIAL.
+          CLEAR lt_zvtsveh[].
+          SELECT vehicle
+                 device
+                 validtill
+                 uinst_dt
+                 dest_vendor
+                 FROM zvtsveh CLIENT SPECIFIED
+                 INTO TABLE lt_zvtsveh
+                 FOR ALL ENTRIES IN lt_yttstx0001_t
+                 WHERE mandt = sy-mandt
+                 AND vehicle = lt_yttstx0001_t-truck_no
+                 AND validtill GE lt_yttstx0001_t-mg_exit_dt.
+*                 AND uinst_dt = ' '.
+          IF sy-subrc = 0.
+            SORT lt_zvtsveh BY vehicle.
+            DELETE lt_zvtsveh WHERE uinst_dt IS NOT INITIAL.
+            """"BOC By Kalpesh/Aakash 26.07.2024
+            CLEAR : lt_zvtsveh_t[].
+            lt_zvtsveh_t[] = lt_zvtsveh[].
+            SORT : lt_zvtsveh_t BY dest_vendor.
+            DELETE lt_zvtsveh_t WHERE dest_vendor IS INITIAL.
+            DELETE ADJACENT DUPLICATES FROM lt_zvtsveh_t COMPARING dest_vendor.
+            IF lt_zvtsveh_t[] IS NOT INITIAL.
+              CLEAR : lt_lfa1_d[].
+              SELECT lifnr name1
+                  FROM lfa1
+                  INTO TABLE lt_lfa1_d
+                  FOR ALL ENTRIES IN lt_zvtsveh
+                  WHERE lifnr = lt_zvtsveh-dest_vendor.
+              IF sy-subrc = 0 .
+                SORT lt_lfa1_d BY lifnr .
+              ENDIF.
+            ENDIF.
+            """"EOC By Kalpesh/Aakash 26.07.2024
+          ENDIF.
+        ENDIF.
+
+        CLEAR lt_yttstx0001_t[].
+        lt_yttstx0001_t[] = lt_yttstx0001[].
+        SORT lt_yttstx0001_t BY licno.
+        DELETE lt_yttstx0001_t WHERE licno IS INITIAL.
+        DELETE ADJACENT DUPLICATES FROM lt_yttstx0001_t COMPARING licno.
+        IF lt_yttstx0001_t[] IS NOT INITIAL.
+          CLEAR lt_ylicm[].
+          SELECT licno
+                 state
+                 zname1
+                 tel_number
+                 aadhar_no
+                 FROM ylicm CLIENT SPECIFIED
+                 INTO TABLE lt_ylicm
+                 FOR ALL ENTRIES IN lt_yttstx0001_t
+                 WHERE mandt = sy-mandt
+                 AND licno = lt_yttstx0001_t-licno.
+          IF sy-subrc = 0.
+            SORT lt_ylicm BY licno.
+          ENDIF.
+        ENDIF.
+
+        CLEAR lt_yttstx0001_t[].
+        lt_yttstx0001_t[] = lt_yttstx0001[].
+        SORT lt_yttstx0001_t BY co_driver.
+        DELETE lt_yttstx0001_t WHERE co_driver IS INITIAL.
+        DELETE ADJACENT DUPLICATES FROM lt_yttstx0001_t COMPARING co_driver.
+        IF lt_yttstx0001_t[] IS NOT INITIAL.
+          CLEAR lt_ylicm_co[].
+          SELECT licno
+                 state
+                 zname1
+                 tel_number
+                 aadhar_no
+                 FROM ylicm CLIENT SPECIFIED
+                 INTO TABLE lt_ylicm_co
+                 FOR ALL ENTRIES IN lt_yttstx0001_t
+                 WHERE mandt = sy-mandt
+                 AND licno = lt_yttstx0001_t-co_driver.
+          IF sy-subrc = 0.
+            SORT lt_ylicm_co BY licno.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+      IF NOT lt_yttstx0001[] IS INITIAL.
+        CLEAR lt_yttstx0002[].
+        SELECT area
+               report_no
+               dlivry_no
+               mat_code
+               lr_no
+               delivery
+               billno
+               shnumber
+               FROM yttstx0002 CLIENT SPECIFIED
+               INTO TABLE lt_yttstx0002
+               FOR ALL ENTRIES IN lt_yttstx0001"lt_report_area
+               WHERE mandt = sy-mandt
+               AND area = lt_yttstx0001-area AND"lt_report_area-area
+                   report_no = lt_yttstx0001-report_no."lt_report_area-report_no.
+        IF sy-subrc = 0."select yttstx0002
+          SORT lt_yttstx0002 BY report_no lr_no shnumber.
+          DELETE ADJACENT DUPLICATES FROM lt_yttstx0002 COMPARING report_no lr_no delivery shnumber.
+          CLEAR lt_yttstx0002_t[].
+          lt_yttstx0002_t[] = lt_yttstx0002[].
+          SORT lt_yttstx0002_t BY shnumber.
+          DELETE ADJACENT DUPLICATES FROM lt_yttstx0002_t COMPARING shnumber.
+          IF lt_yttstx0002_t[] IS NOT INITIAL.
+            CLEAR lt_vttk[].
+            SELECT tknum
+                   shtyp
+                   route
+                   FROM vttk CLIENT SPECIFIED
+                   INTO TABLE lt_vttk
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND tknum = lt_yttstx0002_t-shnumber.
+            IF sy-subrc = 0.
+              SORT lt_vttk BY tknum.
+            ELSE.
+              CLEAR lt_oigs[].
+              SELECT shnumber
+                     shtype
+                     route
+                     FROM oigs CLIENT SPECIFIED
+                     INTO TABLE lt_oigs
+                     FOR ALL ENTRIES IN lt_yttstx0002_t
+                     WHERE client = sy-mandt
+                     AND shnumber = lt_yttstx0002_t-shnumber.
+              IF sy-subrc = 0.
+                SORT lt_oigs BY shnumber.
+              ENDIF.
+              "soc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+              " Below logic to get route for outbound liquid scenario
+              REFRESH lt_oigsv_ob.
+              SELECT  shnumber
+                      veh_nr
+                      route
+              FROM oigsv CLIENT SPECIFIED
+              INTO TABLE lt_oigsv_ob
+              FOR ALL ENTRIES IN lt_yttstx0002_t
+              WHERE client   = sy-mandt
+              AND   shnumber = lt_yttstx0002_t-shnumber.
+              IF sy-subrc = 0.
+                SORT lt_oigsv_ob BY shnumber.
+              ENDIF.
+              "eoc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+            ENDIF.
+          ENDIF.
+
+          CLEAR lt_yttstx0002_t[].
+          lt_yttstx0002_t[] = lt_yttstx0002[].
+          SORT lt_yttstx0002_t BY dlivry_no.
+          DELETE ADJACENT DUPLICATES FROM lt_yttstx0002_t COMPARING dlivry_no.
+          IF lt_yttstx0002_t[] IS NOT INITIAL.
+            CLEAR lt_vbap[].
+            SELECT vbeln
+                   werks
+                   FROM vbap CLIENT SPECIFIED
+                   INTO TABLE lt_vbap
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND vbeln = lt_yttstx0002_t-dlivry_no.
+            IF sy-subrc = 0.
+              SORT lt_vbap BY vbeln.
+            ENDIF.
+
+            CLEAR lt_ekko[].
+            SELECT ebeln
+                   reswk
+                   FROM ekko CLIENT SPECIFIED
+                   INTO TABLE lt_ekko
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND ebeln = lt_yttstx0002_t-dlivry_no.
+            IF sy-subrc = 0.
+              SORT lt_ekko BY ebeln.
+            ENDIF.
+
+            CLEAR lt_ekpo[].
+            SELECT ebeln
+                   werks
+                   FROM ekpo CLIENT SPECIFIED
+                   INTO TABLE lt_ekpo
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND ebeln = lt_yttstx0002_t-dlivry_no.
+            IF sy-subrc = 0.
+              SORT lt_ekpo BY ebeln.
+              CLEAR lt_ekpo_t[].
+              lt_ekpo_t[] = lt_ekpo[].
+              SORT lt_ekpo_t BY werks.
+              DELETE ADJACENT DUPLICATES FROM lt_ekpo_t COMPARING werks.
+              IF lt_ekpo_t[] IS NOT INITIAL.
+                CLEAR lt_t001w_ekpo[].
+                SELECT werks
+                       name1
+                       kunnr
+                       adrnr
+                       FROM t001w CLIENT SPECIFIED
+                       INTO TABLE lt_t001w_ekpo
+                       FOR ALL ENTRIES IN lt_ekpo_t
+                       WHERE mandt = sy-mandt
+                       AND werks = lt_ekpo_t-werks.
+                IF sy-subrc = 0.
+                  SORT lt_t001w_ekpo BY werks.
+                  CLEAR lt_t001w_ekpo_t[].
+                  lt_t001w_ekpo_t[] = lt_t001w_ekpo[].
+
+
+                  SORT lt_t001w_ekpo_t BY adrnr.
+                  DELETE ADJACENT DUPLICATES FROM lt_t001w_ekpo_t COMPARING adrnr.
+                  IF lt_t001w_ekpo_t[] IS NOT INITIAL.
+                    CLEAR lt_adrc_ekpo[].
+                    SELECT addrnumber
+                           name1
+                           name2
+                           name3
+                           city1
+                           city2
+                           FROM adrc CLIENT SPECIFIED
+                           INTO TABLE lt_adrc_ekpo
+                           FOR ALL ENTRIES IN lt_t001w_ekpo_t
+                           WHERE client = sy-mandt
+                           AND addrnumber = lt_t001w_ekpo_t-adrnr.
+                    IF sy-subrc = 0.
+                      SORT lt_adrc_ekpo BY addrnumber.
+                    ENDIF.
+                  ENDIF.
+                ENDIF.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+
+          CLEAR lt_yttstx0002_t[].
+          lt_yttstx0002_t[] = lt_yttstx0002[].
+          SORT lt_yttstx0002_t BY mat_code.
+          DELETE ADJACENT DUPLICATES FROM lt_yttstx0002_t COMPARING mat_code.
+          IF lt_yttstx0002_t[] IS NOT INITIAL.
+            CLEAR lt_makt[].
+            SELECT matnr
+                   maktx
+                   FROM makt CLIENT SPECIFIED
+                   INTO TABLE lt_makt
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND matnr = lt_yttstx0002_t-mat_code.
+            IF sy-subrc = 0.
+              SORT lt_makt BY matnr.
+            ENDIF.
+
+            CLEAR lt_mara[].
+            SELECT matnr
+                   mtart
+                   matkl
+                   mfrgr
+                   FROM mara CLIENT SPECIFIED
+                   INTO TABLE lt_mara
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND matnr = lt_yttstx0002_t-mat_code.
+            IF sy-subrc = 0.
+              SORT lt_mara BY matnr.
+            ENDIF.
+          ENDIF.
+
+          CLEAR lt_yttstx0002_t[].
+          lt_yttstx0002_t[] = lt_yttstx0002[].
+          SORT lt_yttstx0002_t BY billno.
+          DELETE ADJACENT DUPLICATES FROM lt_yttstx0002_t COMPARING billno.
+          IF lt_yttstx0002_t[] IS NOT INITIAL.
+            CLEAR lt_vbrk[].
+            SELECT  vbeln
+                    fkdat
+                    FROM vbrk CLIENT SPECIFIED
+                    INTO TABLE lt_vbrk
+                    FOR ALL ENTRIES IN lt_yttstx0002_t
+                    WHERE mandt = sy-mandt
+                    AND vbeln = lt_yttstx0002_t-billno.
+            IF sy-subrc = 0.
+              SORT lt_vbrk BY vbeln.
+            ENDIF.
+
+            CALL FUNCTION 'CONVERSION_EXIT_PARVW_INPUT'
+              EXPORTING
+                input  = lc_parvw
+              IMPORTING
+                output = lw_parvw.
+
+            IF lt_ekpo[] IS INITIAL OR lw_parvw IS NOT INITIAL.
+              CLEAR lt_vbpa[].
+              SELECT vbeln
+                     parvw
+                     kunnr
+                     FROM vbpa CLIENT SPECIFIED
+                     INTO TABLE lt_vbpa
+                     FOR ALL ENTRIES IN lt_yttstx0002_t
+                     WHERE mandt = sy-mandt
+                     AND vbeln = lt_yttstx0002_t-billno
+                     AND parvw = lw_parvw.
+              IF sy-subrc = 0.
+                SORT lt_vbpa BY vbeln parvw.
+                CLEAR lt_vbpa_t[].
+                lt_vbpa_t[] = lt_vbpa[].  "Added By Kalpesh/Aakash 26.08.2024
+                SORT lt_vbpa_t BY kunnr.
+                DELETE ADJACENT DUPLICATES FROM lt_vbpa_t COMPARING kunnr.
+                IF lt_vbpa_t[] IS NOT INITIAL.
+                  CLEAR lt_kna1[].
+                  SELECT kunnr
+                         name1
+                         adrnr
+                         FROM kna1 CLIENT SPECIFIED
+                         INTO TABLE lt_kna1
+                         FOR ALL ENTRIES IN lt_vbpa_t
+                         WHERE mandt = sy-mandt
+                         AND kunnr = lt_vbpa_t-kunnr.
+                  IF sy-subrc = 0.
+                    SORT lt_kna1 BY kunnr.
+                    CLEAR lt_kna1_t[].
+                    lt_kna1_t[] = lt_kna1[].
+                    SORT lt_kna1_t BY adrnr.
+                    DELETE ADJACENT DUPLICATES FROM lt_kna1_t COMPARING adrnr.
+                    IF lt_kna1_t[] IS NOT INITIAL.
+                      CLEAR lt_adrc_kna1[].
+                      SELECT addrnumber
+                             name1
+                             name2
+                             name3
+                             city1
+                             city2
+                             FROM adrc CLIENT SPECIFIED
+                             INTO TABLE lt_adrc_kna1
+                             FOR ALL ENTRIES IN lt_kna1_t
+                             WHERE client = sy-mandt
+                             AND addrnumber = lt_kna1_t-adrnr.
+                      IF sy-subrc = 0.
+                        SORT lt_adrc_kna1 BY addrnumber.
+                      ENDIF.
+                    ENDIF.
+                  ENDIF.
+                ENDIF.
+              ENDIF.
+            ENDIF.
+
+            CLEAR lt_zsce_ewb_hdr[].
+            SELECT vbeln
+                   ewb_no
+                   ewb_status
+                   api_ewbvalidityto
+                   FROM zsce_ewb_hdr CLIENT SPECIFIED
+                   INTO TABLE lt_zsce_ewb_hdr
+                   FOR ALL ENTRIES IN lt_yttstx0002_t
+                   WHERE mandt = sy-mandt
+                   AND vbeln = lt_yttstx0002_t-billno
+                   AND ewb_status = 'C'.
+            IF sy-subrc = 0.
+              SORT lt_zsce_ewb_hdr BY vbeln ewb_status.
+            ENDIF.
+          ENDIF.
+
+          CLEAR lw_yttstx0002.
+          LOOP AT lt_yttstx0002 INTO lw_yttstx0002.
+            CLEAR lw_vttk.
+            READ TABLE lt_vttk INTO lw_vttk WITH KEY tknum = lw_yttstx0002-shnumber BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_route-route = lw_vttk-route.
+            ELSE.
+              "soc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+              " Below logic to pass route for outbound liquid scenario
+               CLEAR lw_oigsv_ob.
+               READ TABLE lt_oigsv_ob INTO lw_oigsv_ob WITH KEY shnumber = lw_yttstx0002-shnumber BINARY SEARCH.
+               IF sy-subrc = 0.
+                 lw_route-route = lw_oigsv_ob-route.
+               ENDIF.
+              "eoc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+            ENDIF.
+            APPEND lw_route TO lt_route.
+            CLEAR lw_route.
+
+            CLEAR lw_vbap.
+            READ TABLE lt_vbap INTO lw_vbap WITH KEY vbeln = lw_yttstx0002-dlivry_no BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_werks-werks = lw_vbap-werks.
+            ELSE.
+              CLEAR lw_ekko.
+              READ TABLE lt_ekko INTO lw_ekko WITH KEY ebeln = lw_yttstx0002-dlivry_no BINARY SEARCH.
+              IF sy-subrc = 0.
+                lw_werks-werks = lw_ekko-reswk.
+              ENDIF.
+            ENDIF.
+            APPEND lw_werks TO lt_werks.
+            CLEAR lw_werks.
+          ENDLOOP.
+
+          SORT lt_route BY route.
+          DELETE ADJACENT DUPLICATES FROM lt_route  COMPARING route.
+          DELETE lt_route WHERE route IS INITIAL.
+          IF lt_route[] IS NOT INITIAL.
+            CLEAR lt_tvro[].
+            SELECT route
+                   distz
+                   routid
+                   FROM tvro CLIENT SPECIFIED
+                   INTO TABLE lt_tvro
+                   FOR ALL ENTRIES IN lt_route
+                   WHERE mandt = sy-mandt
+                   AND route = lt_route-route.
+            IF sy-subrc = 0.
+              SORT lt_tvro BY route.
+            ENDIF.
+          ENDIF.
+
+          SORT lt_werks BY werks.
+          DELETE ADJACENT DUPLICATES FROM lt_werks COMPARING werks.
+          DELETE lt_werks WHERE werks IS INITIAL.
+          IF lt_werks[] IS NOT INITIAL.
+            CLEAR lt_t001w[].
+            SELECT werks
+                   name1
+                   kunnr
+                   adrnr
+                   FROM t001w CLIENT SPECIFIED
+                   INTO TABLE lt_t001w
+                   FOR ALL ENTRIES IN lt_werks
+                   WHERE mandt = sy-mandt
+                   AND werks = lt_werks-werks.
+            IF sy-subrc = 0.
+              SORT lt_t001w BY werks.
+              CLEAR lt_t001w_t[].
+              lt_t001w_t[] = lt_t001w[].
+              SORT lt_t001w_t BY adrnr.
+              DELETE ADJACENT DUPLICATES FROM lt_t001w_t COMPARING adrnr.
+              IF lt_t001w_t[] IS NOT INITIAL.
+                CLEAR lt_adrc[].
+                SELECT addrnumber
+                       name1
+                       name2
+                       name3
+                       city1
+                       city2
+                       FROM adrc CLIENT SPECIFIED
+                       INTO TABLE lt_adrc
+                       FOR ALL ENTRIES IN lt_t001w_t
+                       WHERE client = sy-mandt
+                       AND addrnumber = lt_t001w_t-adrnr.
+                IF sy-subrc = 0.
+                  SORT lt_adrc BY addrnumber.
+                ENDIF.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+
+
+          CLEAR lw_yttstx0001.
+          LOOP AT lt_yttstx0001 INTO lw_yttstx0001.
+*          lw_header_output-shnumber = lw_yttstx0001-shnumber.
+            lw_header_output-report_no = lw_yttstx0001-report_no.
+            lw_header_output-truck_no = lw_yttstx0001-truck_no.
+            lw_header_output-truck_type = lw_yttstx0001-truck_type.
+            lw_header_output-driver = lw_yttstx0001-driver.
+*            lw_header_output-mobno = lw_yttstx0001-mobno.
+            CLEAR lw_ylicm.
+            READ TABLE lt_ylicm INTO lw_ylicm WITH KEY licno = lw_yttstx0001-licno BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_header_output-mobno = lw_ylicm-tel_number.
+            ENDIF.
+            CLEAR lw_ylicm.
+            READ TABLE lt_ylicm_co INTO lw_ylicm WITH KEY licno = lw_yttstx0001-co_driver BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_header_output-codrivername = lw_ylicm-zname1.
+              lw_header_output-codrivermobile = lw_ylicm-tel_number.
+              lw_header_output-codriveraadharno = lw_ylicm-aadhar_no.
+            ENDIF.
+            lw_header_output-transptrcd  = lw_yttstx0001-transptrcd.
+            lw_header_output-mg_exit_dt = lw_yttstx0001-mg_exit_dt.
+            lw_header_output-mg_exit_tm = lw_yttstx0001-mg_exit_tm.
+            lw_header_output-area = lw_yttstx0001-area.
+            lw_header_output-trk_purpos = lw_yttstx0001-trk_purpos.
+            lw_header_output-driverlicensenumber = lw_yttstx0001-licno.
+            CLEAR lw_lfa1.
+            READ TABLE lt_lfa1 INTO lw_lfa1 WITH KEY lifnr = lw_yttstx0001-transptrcd BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_header_output-transporter_name = lw_lfa1-name1.
+            ENDIF.
+            CLEAR lw_yttstx0002.
+            READ TABLE lt_yttstx0002 INTO lw_yttstx0002 WITH KEY area = lw_yttstx0001-area
+                                                                 report_no = lw_yttstx0001-report_no BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_header_output-shnumber = lw_yttstx0002-shnumber.
+              lw_header_output-dcpino   = lw_yttstx0002-billno.
+              CLEAR lw_vttk.
+              READ TABLE lt_vttk INTO lw_vttk WITH KEY tknum = lw_yttstx0002-shnumber BINARY SEARCH.
+              IF sy-subrc = 0.
+                lw_header_output-route_code = lw_vttk-route.
+                lw_header_output-shtyp = lw_vttk-shtyp.
+                CLEAR lw_tvro.
+                READ TABLE lt_tvro INTO lw_tvro WITH KEY route = lw_vttk-route BINARY SEARCH.
+                IF sy-subrc = 0.
+                  lw_header_output-route_name = lw_tvro-routid.
+                  lw_header_output-trip_distz = lw_tvro-distz.
+                ENDIF.
+
+              ELSE.
+
+                CLEAR lw_oigs.
+                READ TABLE lt_oigs INTO lw_oigs WITH KEY shnumber = lw_yttstx0002-shnumber BINARY SEARCH.
+                IF sy-subrc = 0.
+                  lw_header_output-shtyp = lw_oigs-shtype.
+                ENDIF.
+             "soc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+              "Below route_code/route_name/trip_distz to be passed from oigsv table for outbound liquid scenario instead of oigs
+                CLEAR lw_oigsv_ob.
+                READ TABLE lt_oigsv_ob INTO lw_oigsv_ob WITH KEY shnumber = lw_yttstx0002-shnumber BINARY SEARCH.
+                IF sy-subrc = 0.
+                  lw_header_output-route_code = lw_oigsv_ob-route.
+                  CLEAR lw_tvro.
+                  READ TABLE lt_tvro INTO lw_tvro WITH KEY route = lw_oigsv_ob-route BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_header_output-route_name = lw_tvro-routid.
+                    lw_header_output-trip_distz = lw_tvro-distz.
+                  ENDIF.
+                ENDIF.
+                "eoc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+              ENDIF.
+            ENDIF.
+
+            CLEAR lw_zlog_exec_var.
+            READ TABLE lt_zlog_exec_var INTO lw_zlog_exec_var WITH KEY name = lc_trip_start
+                                                                       active = 'X'.
+            IF sy-subrc = 0.
+              lw_header_output-auto_trip_start = lw_zlog_exec_var-remarks.
+            ENDIF.
+
+            CLEAR lw_zlog_exec_var.
+            READ TABLE lt_zlog_exec_var INTO lw_zlog_exec_var WITH KEY name = lc_trip_end
+                                                                       active = 'X'.
+            IF sy-subrc = 0.
+              lw_header_output-auto_trip_end = lw_zlog_exec_var-remarks.
+            ENDIF.
+
+            CLEAR lw_zlog_exec_var.
+            READ TABLE lt_zlog_exec_var INTO lw_zlog_exec_var WITH KEY name = lc_trackin_source
+                                                                       active = 'X'.
+            IF sy-subrc = 0.
+              lw_header_output-tracking_source = lw_zlog_exec_var-remarks.
+            ENDIF.
+*          boc by madhvi
+            READ TABLE lt_mara INTO lw_mara WITH KEY matnr = lw_yttstx0002-mat_code BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_header_output-matkl = lw_mara-matkl.
+              lw_header_output-material_fr_grp = lw_mara-mfrgr.
+            ENDIF.
+
+*          eoc by madhvi
+            APPEND  lw_header_output TO et_header.
+            CLEAR lw_header_output.
+
+            "Item Table
+
+            CLEAR lw_yttstx0002.
+            READ TABLE lt_yttstx0002 INTO lw_yttstx0002 WITH KEY area = lw_yttstx0001-area
+                                                                 report_no = lw_yttstx0001-report_no BINARY SEARCH.
+            IF sy-subrc = 0.
+              CLEAR: lv_tabix, lw_yttstx0002.
+              lv_tabix = sy-tabix.
+              LOOP AT lt_yttstx0002 INTO lw_yttstx0002 FROM lv_tabix.
+                IF lw_yttstx0002-area <> lw_yttstx0001-area OR
+                    lw_yttstx0002-report_no <> lw_yttstx0001-report_no.
+                  EXIT.
+                ELSE.
+                  lw_item_output-shnumber = lw_yttstx0002-shnumber.
+                  lw_item_output-report_no = lw_yttstx0002-report_no.
+                  lw_item_output-lr_no = lw_yttstx0002-lr_no.
+                  lw_item_output-vbeln = lw_yttstx0002-delivery.
+                  CLEAR lw_vbap.
+                  READ TABLE lt_vbap INTO lw_vbap WITH KEY vbeln = lw_yttstx0002-dlivry_no BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_item_output-orgin_code = lw_vbap-werks.
+                    CLEAR lw_t001w.
+                    READ TABLE lt_t001w INTO lw_t001w WITH KEY werks = lw_vbap-werks BINARY SEARCH.
+                    IF sy-subrc = 0.
+                      lw_item_output-orgin_name = lw_t001w-name1.
+                      CLEAR lw_adrc.
+                      READ TABLE lt_adrc INTO lw_adrc WITH KEY addrnumber = lw_t001w-adrnr BINARY SEARCH.
+                      IF sy-subrc = 0.
+                        CONCATENATE lw_adrc-name1 lw_adrc-name2 lw_adrc-name3 lw_adrc-city1 lw_adrc-city2 INTO lv_origin_address SEPARATED BY ','.
+                        lw_item_output-orgin_address = lv_origin_address.
+                      ENDIF.
+                    ENDIF.
+
+                  ELSE.
+
+                    CLEAR lw_ekko.
+                    READ TABLE lt_ekko INTO lw_ekko WITH KEY ebeln = lw_yttstx0002-dlivry_no BINARY SEARCH.
+                    IF sy-subrc = 0.
+                      lw_item_output-orgin_code = lw_ekko-reswk.
+                      CLEAR lw_t001w.
+                      READ TABLE lt_t001w INTO lw_t001w WITH KEY werks = lw_ekko-reswk BINARY SEARCH.
+                      IF sy-subrc = 0.
+                        lw_item_output-orgin_name = lw_t001w-name1.
+                        CLEAR lw_adrc.
+                        READ TABLE lt_adrc INTO lw_adrc WITH KEY addrnumber = lw_t001w-adrnr BINARY SEARCH.
+                        IF sy-subrc = 0.
+                          CONCATENATE lw_adrc-name1 lw_adrc-name2 lw_adrc-name3 lw_adrc-city1 lw_adrc-city2 INTO lv_origin_address SEPARATED BY ','.
+                          lw_item_output-orgin_address = lv_origin_address.
+                        ENDIF.
+                      ENDIF.
+                    ENDIF.
+                  ENDIF.
+
+                  CLEAR lw_makt.
+                  READ TABLE lt_makt INTO lw_makt WITH KEY matnr = lw_yttstx0002-mat_code BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_item_output-material_desc = lw_makt-maktx.
+                  ENDIF.
+                  CLEAR lw_mara.
+                  READ TABLE lt_mara INTO lw_mara WITH KEY matnr = lw_yttstx0002-mat_code BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_item_output-matnr = lw_mara-matnr.
+                    lw_item_output-material_fr_grp = lw_mara-mfrgr.
+                    lw_item_output-mtart = lw_mara-mtart.
+                    lw_item_output-matkl = lw_mara-matkl.
+                  ENDIF.
+
+                  CLEAR lw_vbrk.
+                  READ TABLE lt_vbrk INTO lw_vbrk WITH KEY vbeln = lw_yttstx0002-billno BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_item_output-billno = lw_vbrk-vbeln.
+                    lw_item_output-bill_date = lw_vbrk-fkdat.
+                  ENDIF.
+
+                  CLEAR lw_ekpo.
+                  READ TABLE lt_ekpo INTO lw_ekpo WITH KEY ebeln = lw_yttstx0002-dlivry_no BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    CLEAR lw_t001w_ekpo.
+                    READ TABLE lt_t001w_ekpo INTO lw_t001w_ekpo WITH KEY werks = lw_ekpo-werks BINARY SEARCH.
+                    IF sy-subrc = 0.
+                      lw_item_output-dest_name = lw_t001w_ekpo-name1.
+                      lw_item_output-dest_code  = lw_t001w_ekpo-kunnr. "added by omkar more on 08.10.2024 CD:8076776 TR:RD2K9A4X6I
+                      CLEAR lw_adrc_ekpo.
+                      READ TABLE lt_adrc_ekpo INTO lw_adrc_ekpo WITH KEY addrnumber = lw_t001w_ekpo-adrnr BINARY SEARCH.
+                      IF sy-subrc = 0.
+                        CLEAR lv_dest_address.
+                        CONCATENATE lw_adrc_ekpo-name1
+                                    lw_adrc_ekpo-name2
+                                    lw_adrc_ekpo-name3
+                                    lw_adrc_ekpo-city1
+                                    lw_adrc_ekpo-city2
+                                    INTO lv_dest_address SEPARATED BY ','.
+                        lw_item_output-dest_address = lv_dest_address.
+                      ENDIF.
+                    ENDIF.
+
+                  ELSE.
+
+                    CLEAR lw_vbpa.
+                    READ TABLE lt_vbpa INTO lw_vbpa WITH KEY vbeln = lw_yttstx0002-billno
+                                                             parvw = lw_parvw BINARY SEARCH.
+                    IF sy-subrc = 0.
+                      lw_item_output-dest_code = lw_vbpa-kunnr.
+                      CLEAR lw_kna1.
+                      READ TABLE lt_kna1 INTO lw_kna1 WITH KEY kunnr = lw_vbpa-kunnr BINARY SEARCH.
+                      IF sy-subrc = 0.
+                        lw_item_output-dest_name = lw_kna1-name1.
+                        CLEAR lw_adrc_kna1.
+                        READ TABLE lt_adrc_kna1 INTO lw_adrc_kna1 WITH KEY addrnumber = lw_kna1-adrnr BINARY SEARCH.
+                        IF sy-subrc = 0.
+                          CLEAR lv_dest_address.
+                          CONCATENATE lw_adrc_kna1-name1
+                                    lw_adrc_kna1-name2
+                                    lw_adrc_kna1-name3
+                                    lw_adrc_kna1-city1
+                                    lw_adrc_kna1-city2
+                                    INTO lv_dest_address SEPARATED BY ','.
+                          lw_item_output-dest_address = lv_dest_address.
+
+                        ENDIF.
+                      ENDIF.
+                    ENDIF.
+                  ENDIF.
+
+                  CLEAR lw_zsce_ewb_hdr.
+                  READ TABLE lt_zsce_ewb_hdr INTO lw_zsce_ewb_hdr WITH KEY vbeln = lw_yttstx0002-billno
+                                                                           ewb_status = 'C' BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_item_output-ewb_no = lw_zsce_ewb_hdr-ewb_no.
+                    lw_item_output-api_ewbvalidityto = lw_zsce_ewb_hdr-api_ewbvalidityto.
+                  ENDIF.
+                  APPEND lw_item_output TO et_items.
+                  CLEAR lw_item_output.
+                ENDIF.
+              ENDLOOP.
+            ENDIF.
+
+            "Shipment Device Details
+
+            CLEAR lw_zvtsveh.
+            READ TABLE lt_zvtsveh INTO lw_zvtsveh WITH KEY vehicle = lw_yttstx0001-truck_no BINARY SEARCH.
+            IF sy-subrc = 0 AND lw_zvtsveh-validtill GE lw_yttstx0001-mg_exit_dt.
+              CLEAR: lv_tabix, lw_zvtsveh.
+              lv_tabix = sy-tabix.
+              LOOP AT lt_zvtsveh INTO lw_zvtsveh FROM lv_tabix.
+                IF lw_zvtsveh-vehicle <> lw_yttstx0001-truck_no.
+                  EXIT.
+                ELSE.
+                  lw_device_details-report_no = lw_yttstx0001-report_no.
+                  lw_device_details-vehicle = lw_zvtsveh-vehicle.
+                  lw_device_details-device = lw_zvtsveh-device.
+                  lw_device_details-dest_vendor = lw_zvtsveh-dest_vendor.
+*                CLEAR lt_lfa1[].
+*                SELECT lifnr name1 FROM lfa1 INTO TABLE lt_lfa1 FOR ALL ENTRIES IN lt_zvtsveh
+*                  WHERE lifnr = lt_zvtsveh-dest_vendor. "madhvi
+*                IF sy-subrc = 0 .
+*                  SORT lt_lfa1 BY lifnr .
+*                ENDIF.
+                  "eoc by madhvi
+*                lw_device_details-name1 = lw_lfa1-name1. "madhvi
+
+                  ""BOC By Kalpesh/Aakash 26.07.2024
+                  CLEAR : lw_lfa1_d.
+                  READ TABLE lt_lfa1_d INTO lw_lfa1_d WITH KEY lifnr = lw_zvtsveh-dest_vendor BINARY SEARCH.
+                  IF sy-subrc = 0.
+                    lw_device_details-name1 = lw_lfa1_d-name1.
+                  ENDIF.
+                  ""EOC By Kalpesh/Aakash 26.07.2024
+                  APPEND lw_device_details TO et_device_details.
+                  CLEAR lw_device_details.
+                ENDIF.
+              ENDLOOP.
+            ENDIF.
+          ENDLOOP.
+        ENDIF."IF sy-subrc = 0."select yttstx0002
+      ENDIF."IF NOT lt_yttstx0001[] IS INITIAL
+    ENDIF.
+  ENDIF.
+
+  "I/B Scenario
+  IF it_input2[] IS NOT INITIAL.
+    SORT : it_input2 BY shnumber.
+    DELETE it_input2 WHERE shnumber IS INITIAL.   "Added BY Kalpesh/Aakash 23.06.2025 RD2K9A58RJ
+    CLEAR lt_input_ib[].
+    lt_input_ib[] = it_input2[].
+    SORT lt_input_ib BY shnumber.
+    DELETE lt_input_ib WHERE shnumber IS INITIAL . "Added BY Kalpesh/Aakash 23.06.2025 RD2K9A58RJ
+    DELETE ADJACENT DUPLICATES FROM lt_input_ib COMPARING shnumber.
+    IF lt_input_ib[] IS NOT INITIAL.
+      "assign this to field Transporter Code
+      CLEAR lt_vttk_ib[].
+      SELECT tknum
+             shtyp
+             erdat
+             erzet
+             route
+             tdlnr
+             FROM vttk CLIENT SPECIFIED
+             INTO TABLE lt_vttk_ib
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE mandt = sy-mandt
+             AND tknum = lt_input_ib-shnumber.
+      IF sy-subrc = 0.
+        SORT lt_vttk_ib BY tknum.
+        CLEAR lt_vttk_ib_t[].
+        lt_vttk_ib_t[] = lt_vttk_ib[].
+        SORT lt_vttk_ib_t BY tdlnr.
+        DELETE ADJACENT DUPLICATES FROM lt_vttk_ib_t COMPARING tdlnr.
+        IF lt_vttk_ib_t[] IS NOT INITIAL.
+          "assign this to field Transporter Name
+          CLEAR lt_lfa1_ib[].
+          SELECT lifnr
+                 name1
+                 FROM lfa1 CLIENT SPECIFIED
+                 INTO TABLE lt_lfa1_ib
+                 FOR ALL ENTRIES IN lt_vttk_ib_t
+                 WHERE mandt = sy-mandt
+                 AND lifnr = lt_vttk_ib_t-tdlnr.
+          IF sy-subrc = 0.
+            SORT lt_lfa1_ib BY lifnr.
+          ENDIF.
+        ENDIF.
+
+        CLEAR lt_vttk_ib_t[].
+        lt_vttk_ib_t[] = lt_vttk_ib[].
+        SORT lt_vttk_ib_t BY route.
+        DELETE ADJACENT DUPLICATES FROM lt_vttk_ib_t COMPARING route.
+        IF lt_vttk_ib_t[] IS NOT INITIAL.
+          CLEAR lt_tvro_ib[].
+          SELECT route
+                 distz
+                 routid
+                 FROM tvro CLIENT SPECIFIED
+                 INTO TABLE lt_tvro_ib
+                 FOR ALL ENTRIES IN lt_vttk_ib_t
+                 WHERE mandt = sy-mandt
+                 AND route = lt_vttk_ib_t-route.
+          IF sy-subrc = 0.
+            SORT lt_tvro_ib BY route.
+          ENDIF.
+        ENDIF.
+
+      ELSE.
+
+        "assign this to field Transporter Code
+        CLEAR lt_oigsv_ib[].
+        SELECT shnumber
+               carrier
+               route
+               FROM oigsv CLIENT SPECIFIED
+               INTO TABLE lt_oigsv_ib
+               FOR ALL ENTRIES IN lt_input_ib
+               WHERE client = sy-mandt
+               AND shnumber = lt_input_ib-shnumber.
+        IF sy-subrc = 0.
+          SORT lt_oigsv_ib BY shnumber.
+          CLEAR lt_oigsv_ib_t[].
+          lt_oigsv_ib_t[] = lt_oigsv_ib[].
+          SORT lt_oigsv_ib_t BY carrier.
+          DELETE ADJACENT DUPLICATES FROM lt_oigsv_ib_t COMPARING carrier.
+          IF lt_oigsv_ib_t[] IS NOT INITIAL.
+            "assign this to field Transporter Name
+            CLEAR lt_lfa1_ib[].
+            SELECT lifnr
+                   name1
+                   adrnr
+                   FROM lfa1 CLIENT SPECIFIED
+                   INTO TABLE lt_lfa1_ib
+                   FOR ALL ENTRIES IN lt_oigsv_ib_t
+                   WHERE mandt = sy-mandt
+                   AND lifnr = lt_oigsv_ib_t-carrier.
+            IF sy-subrc = 0.
+              SORT lt_lfa1_ib BY lifnr.
+            ENDIF.
+          ENDIF.
+
+          "soc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+           REFRESH lt_oigsv_ib_t.
+           lt_oigsv_ib_t = lt_oigsv_ib.
+           DELETE lt_oigsv_ib_t WHERE route IS INITIAL.
+           SORT   lt_oigsv_ib_t BY route.
+           DELETE ADJACENT DUPLICATES FROM lt_oigsv_ib_t COMPARING route.
+           IF lt_oigsv_ib_t IS NOT INITIAL.
+           " Below logic to get route and distance for inbound liquid scenario based on oigsv table instead of oigs
+            REFRESH lt_tvro_ib.
+            SELECT route
+                   distz
+                   routid
+                   FROM tvro CLIENT SPECIFIED
+                   INTO TABLE lt_tvro_ib
+                   FOR ALL ENTRIES IN lt_oigsv_ib_t
+                   WHERE mandt = sy-mandt
+                   AND   route = lt_oigsv_ib_t-route.
+            IF sy-subrc = 0.
+              SORT lt_tvro_ib BY route.
+            ENDIF.
+           ENDIF.
+          "eoc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+        ENDIF.
+
+        CLEAR lt_oigs_ib[].
+        SELECT shnumber
+               shtype
+               route
+               FROM oigs CLIENT SPECIFIED
+               INTO TABLE lt_oigs_ib
+               FOR ALL ENTRIES IN lt_input_ib
+               WHERE client = sy-mandt
+               AND shnumber = lt_input_ib-shnumber.
+        IF sy-subrc = 0.
+          SORT lt_oigs_ib BY shnumber.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    CLEAR lt_input_ib[].
+    lt_input_ib[] = it_input2[].
+    SORT lt_input_ib BY ebeln.
+    DELETE ADJACENT DUPLICATES FROM lt_input_ib COMPARING ebeln.
+    IF lt_input_ib[] IS NOT INITIAL.
+      "Origin Code
+      CLEAR lt_ekko_ib[].
+      SELECT ebeln
+             lifnr
+             reswk"Added by SN Das CD:8079953
+             FROM ekko CLIENT SPECIFIED
+             INTO TABLE lt_ekko_ib
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE mandt = sy-mandt
+             AND ebeln = lt_input_ib-ebeln.
+      IF sy-subrc = 0."select FROM ekko
+        SORT lt_ekko_ib BY ebeln.
+        CLEAR lt_ekko_ib_t[].
+        lt_ekko_ib_t[] = lt_ekko_ib[].
+        SORT lt_ekko_ib_t BY lifnr.
+        DELETE ADJACENT DUPLICATES FROM lt_ekko_ib_t COMPARING lifnr.
+        IF lt_ekko_ib_t[] IS NOT INITIAL.
+          "Orign Nmae
+          CLEAR lt_lfa1_ib_on[].
+          SELECT lifnr
+                 name1
+                 adrnr
+                 FROM lfa1 CLIENT SPECIFIED
+                 INTO TABLE lt_lfa1_ib_on
+                 FOR ALL ENTRIES IN lt_ekko_ib_t
+                 WHERE mandt = sy-mandt
+                 AND lifnr = lt_ekko_ib_t-lifnr.
+          IF sy-subrc = 0.
+            SORT lt_lfa1_ib_on BY lifnr.
+
+            CLEAR lt_lfa1_ib_on_t[].
+            lt_lfa1_ib_on_t[] = lt_lfa1_ib_on[].
+            SORT lt_lfa1_ib_on_t BY adrnr.
+            DELETE ADJACENT DUPLICATES FROM lt_lfa1_ib_on_t COMPARING adrnr.
+            IF lt_lfa1_ib_on_t[] IS NOT INITIAL.
+              "Origin Address
+              CLEAR lt_adrc_ib_oa[].
+              SELECT addrnumber
+                     name1
+                     name2
+                     name3
+                     city1
+                     city2
+                     post_code1
+                     FROM adrc CLIENT SPECIFIED
+                     INTO TABLE lt_adrc_ib_oa
+                     FOR ALL ENTRIES IN lt_lfa1_ib_on_t
+                     WHERE client = sy-mandt
+                     AND addrnumber = lt_lfa1_ib_on_t-adrnr.
+              IF sy-subrc = 0.
+                SORT lt_adrc_ib_oa BY addrnumber.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF."select FROM ekko
+* Added by SN Das CD:8079953(Start)
+      TYPES : BEGIN OF lty_t001w_sup,
+              werks TYPE t001w-werks,
+              name1 TYPE t001w-name1,
+              adrnr TYPE t001w-adrnr,
+              iwerk TYPE t001w-iwerk,
+              END OF lty_t001w_sup.
+
+      TYPES : BEGIN OF lty_adrc_sup,
+              addrnumber TYPE adrc-addrnumber,
+              name1 TYPE adrc-name1,
+              name2 TYPE adrc-name2,
+              name3 TYPE adrc-name3,
+              city1 TYPE adrc-city1,
+              city2 TYPE adrc-city2,
+              END OF lty_adrc_sup.
+
+      DATA : lw_t001w_sup TYPE lty_t001w_sup,
+             lw_adrc_sup TYPE lty_adrc_sup,
+             lt_t001w_sup TYPE TABLE OF lty_t001w_sup,
+             lt_adrc_sup TYPE TABLE OF lty_adrc_sup,
+             lt_t001w_sup_t TYPE TABLE OF lty_t001w_sup.
+
+
+      CLEAR lt_ekko_ib_t[].
+      lt_ekko_ib_t[] = lt_ekko_ib[].
+      SORT lt_ekko_ib_t BY reswk.
+      DELETE ADJACENT DUPLICATES FROM lt_ekko_ib_t COMPARING reswk.
+      IF NOT lt_ekko_ib_t[] IS INITIAL.
+        SELECT werks
+               name1
+               adrnr
+               iwerk
+          FROM t001w INTO TABLE lt_t001w_sup
+          FOR ALL ENTRIES IN lt_ekko_ib_t
+          WHERE werks = lt_ekko_ib_t-reswk.
+        IF sy-subrc = 0.
+          SORT lt_t001w_sup BY werks.
+          lt_t001w_sup_t[] = lt_t001w_sup[].
+          SORT lt_t001w_sup_t BY adrnr.
+          DELETE lt_t001w_sup_t WHERE adrnr = ''.
+          DELETE ADJACENT DUPLICATES FROM lt_t001w_sup_t COMPARING adrnr.
+        ENDIF.
+
+        IF NOT lt_t001w_sup_t[] IS INITIAL.
+          SELECT addrnumber
+                 name1
+                 name2
+                 name3
+                 city1
+                 city2
+            FROM adrc INTO TABLE lt_adrc_sup
+            FOR ALL ENTRIES IN lt_t001w_sup_t
+            WHERE addrnumber = lt_t001w_sup_t-adrnr.
+          IF sy-subrc = 0.
+            SORT lt_adrc_sup BY addrnumber.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+* Added by SN Das CD:8079953(End)
+      "Consider this as Material Code and destination code and Consider this as Material Code
+      CLEAR lt_ekpo_ib[].
+      SELECT ebeln
+             matnr
+             werks
+             FROM ekpo CLIENT SPECIFIED
+             INTO TABLE lt_ekpo_ib
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE mandt = sy-mandt
+             AND ebeln = lt_input_ib-ebeln.
+      IF sy-subrc = 0.
+        SORT lt_ekpo_ib BY ebeln.
+        DELETE ADJACENT DUPLICATES FROM lt_ekpo_ib COMPARING ebeln.
+        CLEAR lt_ekpo_ib_t[].
+        lt_ekpo_ib_t[] = lt_ekpo_ib[].
+        SORT lt_ekpo_ib_t BY matnr.
+        DELETE ADJACENT DUPLICATES FROM lt_ekpo_ib_t COMPARING matnr.
+        IF lt_ekpo_ib_t[] IS NOT INITIAL.
+          "Consider this as Material freight group and material group
+          CLEAR lt_mara_ib[].
+          SELECT matnr
+                 mtart
+                 matkl
+                 mfrgr
+                 FROM mara CLIENT SPECIFIED
+                 INTO TABLE lt_mara_ib
+                 FOR ALL ENTRIES IN lt_ekpo_ib_t
+                 WHERE mandt = sy-mandt
+                 AND matnr = lt_ekpo_ib_t-matnr.
+          IF sy-subrc = 0.
+            SORT lt_mara_ib BY matnr.
+            DELETE ADJACENT DUPLICATES FROM lt_mara_ib COMPARING matnr.
+            CLEAR lt_mara_ib_t[].
+            lt_mara_ib_t[] = lt_mara_ib[].
+            SORT lt_mara_ib_t BY matnr.
+            DELETE ADJACENT DUPLICATES FROM lt_mara_ib_t COMPARING matnr.
+            IF lt_mara_ib_t[] IS NOT INITIAL.
+              CLEAR lt_makt_ib[].
+              SELECT matnr
+                     maktx
+                     FROM makt CLIENT SPECIFIED
+                     INTO TABLE lt_makt_ib
+                      FOR ALL ENTRIES IN lt_mara_ib_t
+                     WHERE mandt = sy-mandt
+                     AND matnr = lt_mara_ib_t-matnr.
+              IF sy-subrc = 0.
+                SORT lt_makt_ib BY matnr.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+
+        CLEAR lt_ekpo_ib_t[].
+        lt_ekpo_ib_t[] = lt_ekpo_ib[].
+        SORT lt_ekpo_ib_t BY werks.
+        DELETE ADJACENT DUPLICATES FROM lt_ekpo_ib_t COMPARING werks.
+        IF lt_ekpo_ib_t[] IS NOT INITIAL.
+          CLEAR lt_t001w_ib[].
+          SELECT werks
+                 name1
+                 kunnr
+                 adrnr
+                 FROM t001w CLIENT SPECIFIED
+                 INTO TABLE lt_t001w_ib
+                 FOR ALL ENTRIES IN lt_ekpo_ib_t
+                 WHERE mandt = sy-mandt
+                 AND werks = lt_ekpo_ib_t-werks.
+          IF sy-subrc = 0.
+            SORT lt_t001w_ib BY werks.
+            CLEAR lt_t001w_ib_t[].
+            lt_t001w_ib_t[] = lt_t001w_ib[].
+            SORT lt_t001w_ib_t BY adrnr.
+            DELETE ADJACENT DUPLICATES FROM lt_t001w_ib_t COMPARING adrnr.
+            IF lt_t001w_ib_t[] IS NOT INITIAL.
+              CLEAR lt_adrc_ib_da[].
+              SELECT addrnumber
+                     name1
+                     name2
+                     name3
+                     city1
+                     city2
+                     post_code1
+                     FROM adrc CLIENT SPECIFIED
+                     INTO TABLE lt_adrc_ib_da
+                     FOR ALL ENTRIES IN lt_t001w_ib_t
+                     WHERE client = sy-mandt
+                     AND addrnumber = lt_t001w_ib_t-adrnr.
+              IF sy-subrc = 0.
+                SORT lt_adrc_ib_da BY addrnumber.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    CLEAR lt_input_ib[].
+    lt_input_ib[] = it_input2[].
+    SORT lt_input_ib BY vehicle_no.
+    DELETE ADJACENT DUPLICATES FROM lt_input_ib COMPARING vehicle_no.
+    IF lt_input_ib[] IS NOT INITIAL.
+      CLEAR lt_zvtsveh_ib[].
+      SELECT vehicle
+             device
+             validtill
+             uinst_dt
+             dest_vendor
+             FROM zvtsveh CLIENT SPECIFIED
+             INTO TABLE lt_zvtsveh_ib
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE mandt = sy-mandt
+             AND vehicle = lt_input_ib-vehicle_no
+             AND validtill GE sy-datum.
+      IF sy-subrc = 0.
+        SORT lt_zvtsveh_ib BY vehicle.
+*        DELETE ADJACENT DUPLICATES FROM lt_zvtsveh_ib COMPARING vehicle.
+*        DELETE lt_zvtsveh_ib WHERE uinst_dt NE ' '.
+        DELETE lt_zvtsveh_ib WHERE uinst_dt IS NOT INITIAL.
+
+        CLEAR lt_zvtsveh_ib_t[].
+        lt_zvtsveh_ib_t[] = lt_zvtsveh_ib[].
+        SORT lt_zvtsveh_ib_t BY dest_vendor.
+        DELETE lt_zvtsveh_ib_t WHERE dest_vendor IS INITIAL.
+        DELETE ADJACENT DUPLICATES FROM lt_zvtsveh_ib_t COMPARING dest_vendor.
+        IF lt_zvtsveh_ib_t[] IS NOT INITIAL.
+          CLEAR lt_lfa1_zvts[].
+          SELECT lifnr
+                 name1
+                 FROM lfa1 CLIENT SPECIFIED
+                 INTO TABLE lt_lfa1_zvts
+                 FOR ALL ENTRIES IN lt_zvtsveh_ib_t
+                 WHERE mandt = sy-mandt
+                 AND lifnr = lt_zvtsveh_ib_t-dest_vendor.
+          IF sy-subrc = 0.
+            SORT lt_lfa1_zvts BY lifnr.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+      CLEAR lt_yttstm0001_ib[].
+      SELECT truck_no
+             truck_type
+             FROM yttstm0001 CLIENT SPECIFIED
+             INTO TABLE lt_yttstm0001_ib
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE mandt = sy-mandt
+             AND truck_no = lt_input_ib-vehicle_no.
+      IF sy-subrc = 0.
+        SORT lt_yttstm0001_ib BY truck_no.
+        DELETE lt_yttstm0001_ib WHERE truck_no IS INITIAL AND truck_type IS INITIAL.
+      ENDIF.
+    ENDIF.
+
+**boc by madhvi
+*    LOOP AT lt_input_ib INTO LW_INPUT_IB .
+*      LWR_EXNUM-SIGN   = 'I'.
+*      LWR_EXNUM-OPTION = 'EQ'.
+*      CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+*        EXPORTING
+*          INPUT  = LW_INPUT_IB-INVOICE_NO
+*        IMPORTING
+*          OUTPUT = LWR_EXNUM-LOW.
+*      APPEND LWR_EXNUM to LTR_EXNUM.
+*      CLEAR : LWR_EXNUM.
+*    ENDLOOP.
+**eoc by madhvi
+    "filling Output Tables
+*    boc by madhvi
+    """BOC By Kalpesh/Aakash 26.07.2024
+    CLEAR : lt_input_ib[].
+    lt_input_ib[] = it_input2[].
+    SORT : lt_input_ib BY lr_no invoice_no.
+    DELETE lt_input_ib WHERE lr_no IS INITIAL AND invoice_no IS INITIAL.
+    DELETE ADJACENT DUPLICATES FROM lt_input_ib COMPARING lr_no invoice_no.
+    IF lt_input_ib IS NOT INITIAL.
+      """EOC By Kalpesh/Aakash 26.07.2024
+      SELECT lr_no exnum created_tm
+             FROM zptc_lrpo
+             INTO TABLE lt_zptc_lrpo
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE lr_no = lt_input_ib-lr_no
+             AND   exnum = lt_input_ib-invoice_no  .
+      IF sy-subrc = 0.
+        SORT  lt_zptc_lrpo BY lr_no exnum.
+      ENDIF.
+    ENDIF. "Added By Kalpesh/Aakash 26.07.2024
+
+    CLEAR lt_input_ib[].
+    lt_input_ib[] = it_input2[].
+    SORT lt_input_ib BY vehicle_no.
+    DELETE lt_input_ib WHERE vehicle_no IS INITIAL.
+    DELETE ADJACENT DUPLICATES FROM lt_input_ib COMPARING vehicle_no.
+    IF lt_input_ib[] IS NOT INITIAL.
+      CLEAR lt_yttstm0001[].
+      SELECT truck_no
+             licno
+             FROM yttstm0001 CLIENT SPECIFIED
+             INTO TABLE lt_yttstm0001
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE mandt = sy-mandt
+             AND truck_no = lt_input_ib-vehicle_no.
+      IF sy-subrc = 0.
+        SORT lt_yttstm0001 BY truck_no.
+        CLEAR lt_yttstm0001_t[].
+        lt_yttstm0001_t[] = lt_yttstm0001[].
+        SORT lt_yttstm0001_t BY licno.
+        DELETE lt_yttstm0001_t WHERE licno IS INITIAL.
+        DELETE ADJACENT DUPLICATES FROM lt_yttstm0001_t COMPARING licno.
+        IF lt_yttstm0001_t[] IS NOT INITIAL.
+          CLEAR lt_ylicm_ib[].
+          SELECT licno
+                 tel_number
+                 FROM ylicm CLIENT SPECIFIED
+                 INTO TABLE lt_ylicm_ib
+                 FOR ALL ENTRIES IN lt_yttstm0001_t
+                 WHERE mandt = sy-mandt
+                 AND licno = lt_yttstm0001_t-licno.
+          IF sy-subrc = 0.
+            SORT lt_ylicm_ib BY licno.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    CLEAR lt_input_ib[].
+    lt_input_ib[] = it_input2[].
+    SORT lt_input_ib BY shnumber.
+    DELETE lt_input_ib WHERE shnumber IS INITIAL.
+    DELETE ADJACENT DUPLICATES FROM lt_input_ib COMPARING shnumber.
+    IF lt_input_ib[] IS NOT INITIAL.
+      CLEAR lt_oigsi_ib[].
+      SELECT shnumber
+             shitem
+             doc_number
+             FROM oigsi CLIENT SPECIFIED
+             INTO TABLE lt_oigsi_ib
+             FOR ALL ENTRIES IN lt_input_ib
+             WHERE client = sy-mandt
+             AND shnumber = lt_input_ib-shnumber.
+      IF sy-subrc = 0.
+        SORT lt_oigsi_ib BY  shnumber.
+
+        CLEAR lt_oigsi_ib_t[].
+        lt_oigsi_ib_t[] = lt_oigsi_ib[].
+        SORT lt_oigsi_ib_t BY doc_number.
+        DELETE ADJACENT DUPLICATES FROM lt_oigsi_ib_t COMPARING doc_number.
+        IF lt_oigsi_ib_t[] IS NOT INITIAL.
+          CLEAR lt_zptc_lrpo_ib[].
+          SELECT lr_no
+                 lr_itemno
+                 exnum
+                 exdat
+                 vbeln_d
+                 FROM zptc_lrpo CLIENT SPECIFIED
+                 INTO TABLE lt_zptc_lrpo_ib
+                 FOR ALL ENTRIES IN lt_oigsi_ib_t
+                 WHERE mandt = sy-mandt
+                 AND vbeln_d = lt_oigsi_ib_t-doc_number.
+          IF sy-subrc = 0.
+            SORT lt_zptc_lrpo_ib BY lr_no vbeln_d.
+          ENDIF.
+        ENDIF.
+
+      ELSE.
+        CLEAR lt_vttp_ib[].
+        SELECT tknum
+               tpnum
+               vbeln
+               FROM vttp CLIENT SPECIFIED
+               INTO TABLE lt_vttp_ib
+               FOR ALL ENTRIES IN lt_input_ib
+               WHERE mandt = sy-mandt
+               AND tknum = lt_input_ib-shnumber.
+        IF sy-subrc = 0.
+          SORT lt_vttp_ib BY tknum.
+
+          CLEAR lt_vttp_ib_t[].
+          lt_vttp_ib_t[] = lt_vttp_ib[].
+          SORT lt_vttp_ib_t BY vbeln.
+          DELETE ADJACENT DUPLICATES FROM lt_vttp_ib_t COMPARING vbeln.
+          IF lt_vttp_ib_t[] IS NOT INITIAL.
+            CLEAR lt_zptc_lrpo_ib[].
+            SELECT lr_no
+                   lr_itemno
+                   exnum
+                   exdat
+                   vbeln_d
+                   FROM zptc_lrpo CLIENT SPECIFIED
+                   INTO TABLE lt_zptc_lrpo_ib
+                   FOR ALL ENTRIES IN lt_vttp_ib_t
+                   WHERE mandt = sy-mandt
+                   AND vbeln_d = lt_vttp_ib_t-vbeln.
+            IF sy-subrc = 0.
+              SORT lt_zptc_lrpo_ib BY lr_no vbeln_d.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+
+*      eoc by madhvi
+    CLEAR lw_input_ib.
+    LOOP AT it_input2 INTO lw_input_ib.
+
+      "Header Details
+      lw_header_output_ib-shnumber = lw_input_ib-shnumber.
+      lw_header_output_ib-truck_no = lw_input_ib-vehicle_no.
+      lw_header_output_ib-driver = lw_input_ib-driver.
+*      lw_header_output_ib-mobno = lw_input_ib-driver_mobile_no.
+      CLEAR lw_yttstm0001.
+      READ TABLE lt_yttstm0001 INTO lw_yttstm0001 WITH KEY truck_no = lw_input_ib-vehicle_no BINARY SEARCH.
+      IF sy-subrc = 0.
+        CLEAR lw_ylicm_ib.
+        READ TABLE lt_ylicm_ib INTO lw_ylicm_ib WITH KEY licno = lw_yttstm0001-licno BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_header_output_ib-mobno = lw_ylicm_ib-tel_number.
+        ENDIF.
+      ENDIF.
+*      boc by madhvi
+      lw_header_output_ib-bill_date = lw_input_ib-invoice_dt.
+      READ TABLE lt_zptc_lrpo INTO lw_zptc_lrpo WITH KEY lr_no = lw_input_ib-lr_no
+                                                         exnum = lw_input_ib-invoice_no
+                                                         BINARY SEARCH.
+      IF sy-subrc = 0.
+        lw_header_output_ib-bill_time = lw_zptc_lrpo-created_tm.
+      ENDIF.
+*      eoc by madhvi
+      CLEAR lw_yttstm0001_ib.
+      READ TABLE lt_yttstm0001_ib INTO lw_yttstm0001_ib WITH KEY truck_no = lw_input_ib-vehicle_no BINARY SEARCH.
+      IF sy-subrc = 0.
+        lw_header_output_ib-truck_type = lw_yttstm0001_ib-truck_type.
+      ENDIF.
+
+      CLEAR lw_vttk_ib.
+      READ TABLE lt_vttk_ib INTO lw_vttk_ib WITH KEY tknum = lw_input_ib-shnumber BINARY SEARCH.
+      IF sy-subrc = 0.
+        lw_header_output_ib-transptrcd = lw_vttk_ib-tdlnr.
+        lw_header_output_ib-route_name = lw_vttk_ib-route.
+        lw_header_output_ib-shtyp = lw_vttk_ib-shtyp.
+        CLEAR lw_lfa1_ib.
+        READ TABLE lt_lfa1_ib INTO lw_lfa1_ib WITH KEY lifnr = lw_vttk_ib-tdlnr BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_header_output_ib-transporter_name = lw_lfa1_ib-name1.
+        ENDIF.
+        CLEAR lw_tvro_ib.
+        READ TABLE lt_tvro_ib INTO lw_tvro_ib WITH KEY route = lw_vttk_ib-route BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_header_output_ib-route_code = lw_tvro_ib-routid.
+          lw_header_output_ib-trip_distz = lw_tvro_ib-distz.
+        ENDIF.
+
+      ELSE.
+
+        CLEAR lw_oigsv_ib.
+        READ TABLE lt_oigsv_ib INTO lw_oigsv_ib WITH KEY shnumber = lw_input_ib-shnumber BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_header_output_ib-transptrcd = lw_oigsv_ib-carrier.
+          lw_header_output_ib-route_code =   lw_oigsv_ib-route.
+          CLEAR lw_lfa1_ib.
+          READ TABLE lt_lfa1_ib INTO lw_lfa1_ib WITH KEY lifnr = lw_oigsv_ib-carrier BINARY SEARCH.
+          IF sy-subrc = 0.
+            lw_header_output_ib-transporter_name = lw_lfa1_ib-name1.
+          ENDIF.
+
+          " soc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+          " Get routename and distance from tvro table incase of inbound liquid scenario
+          CLEAR lw_tvro_ib.
+          READ TABLE lt_tvro_ib INTO lw_tvro_ib WITH KEY route = lw_oigsv_ib-route BINARY SEARCH.
+          IF sy-subrc = 0.
+            lw_header_output_ib-route_name = lw_tvro_ib-routid.
+            lw_header_output_ib-trip_distz = lw_tvro_ib-distz.
+          ENDIF.
+          " eoc by omkar more on 15.09.2025 CD:8085495 TR:RD2K9A5C18
+        ENDIF.
+
+        CLEAR lw_oigs_ib.
+        READ TABLE lt_oigs_ib INTO lw_oigs_ib WITH KEY shnumber = lw_input_ib-shnumber BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_header_output_ib-shtyp = lw_oigs_ib-shtype.
+        ENDIF.
+      ENDIF.
+
+      CLEAR lw_zlog_exec_var.
+      READ TABLE lt_zlog_exec_var INTO lw_zlog_exec_var WITH KEY name = lc_trip_start active = 'X'.
+      IF sy-subrc = 0.
+        lw_header_output_ib-auto_trip_start = lw_zlog_exec_var-remarks.
+      ENDIF.
+      CLEAR lw_zlog_exec_var.
+      READ TABLE lt_zlog_exec_var INTO lw_zlog_exec_var WITH KEY name = lc_trip_end active = 'X'.
+      IF sy-subrc = 0.
+        lw_header_output_ib-auto_trip_end = lw_zlog_exec_var-remarks.
+      ENDIF.
+      CLEAR lw_zlog_exec_var.
+      READ TABLE lt_zlog_exec_var INTO lw_zlog_exec_var WITH KEY name = lc_trackin_source active = 'X'.
+      IF sy-subrc = 0.
+        lw_header_output_ib-tracking_source = lw_zlog_exec_var-remarks.
+      ENDIF.
+**      *          boc by madhvi
+*         CLEAR lw_ekpo_ib.
+*        READ TABLE lt_ekpo_ib INTO lw_ekpo_ib WITH KEY ebeln = lw_input_ib-ebeln BINARY SEARCH.
+*        IF sy-subrc = 0.
+*
+*          endif.
+*        CLEAR lw_mara_ib.
+*          lw_item_output_ib-matnr = lw_ekpo_ib-matnr.
+*        READ TABLE lt_mara_ib INTO lw_mara_ib WITH KEY matnr = lw_ekpo_ib-matnr BINARY SEARCH.
+*        IF sy-subrc = 0.
+*          lw_header_output_ib-material_fr_grp = lw_mara_ib-mfrgr.
+*          lw_header_output_ib-matkl = lw_mara_ib-matkl.
+*        endif.
+**          eoc by madhvi
+      APPEND lw_header_output_ib TO et_header.
+      CLEAR lw_header_output_ib.
+
+      "Item Details
+      lw_item_output_ib-shnumber = lw_input_ib-shnumber.
+      lw_item_output_ib-lr_no = lw_input_ib-lr_no.
+      lw_item_output_ib-billno = lw_input_ib-invoice_no.
+      lw_item_output_ib-bill_date = lw_input_ib-invoice_dt.
+
+
+      CLEAR lw_ekko_ib.
+      READ TABLE lt_ekko_ib INTO lw_ekko_ib WITH KEY ebeln = lw_input_ib-ebeln BINARY SEARCH.
+      IF sy-subrc = 0 AND lw_ekko_ib-lifnr IS NOT INITIAL."READ TABLE lt_ekko_ib INTO lw_ekko_ib
+        lw_item_output_ib-orgin_code = lw_ekko_ib-lifnr.
+        CLEAR lw_lfa1_ib_on.
+        READ TABLE lt_lfa1_ib_on INTO lw_lfa1_ib_on WITH KEY lifnr = lw_ekko_ib-lifnr BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_item_output_ib-orgin_name = lw_lfa1_ib_on-name1.
+          CLEAR lw_adrc_ib_oa.
+          READ TABLE lt_adrc_ib_oa INTO lw_adrc_ib_oa WITH KEY addrnumber = lw_lfa1_ib_on-adrnr BINARY SEARCH.
+          IF sy-subrc = 0.
+            CLEAR lv_origin_address_ib.
+            CONCATENATE lw_adrc_ib_oa-name1
+                        lw_adrc_ib_oa-name2
+                        lw_adrc_ib_oa-name3
+                        lw_adrc_ib_oa-city1
+                        lw_adrc_ib_oa-city2
+                        lw_adrc_ib_oa-post_code1
+                        INTO lv_origin_address_ib SEPARATED BY ','.
+            lw_item_output_ib-orgin_address = lv_origin_address_ib.
+          ENDIF.
+        ENDIF.
+      ELSE."Added by SN Das CD:Added by SN Das CD:8079953
+        lw_item_output_ib-orgin_code = lw_ekko_ib-reswk.
+        CLEAR lw_lfa1_ib_on.
+        READ TABLE lt_t001w_sup INTO lw_t001w_sup
+        WITH KEY werks = lw_ekko_ib-reswk BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_item_output_ib-orgin_name = lw_t001w_sup-name1.
+          CLEAR : lw_adrc_sup.
+          READ TABLE lt_adrc_sup INTO lw_adrc_sup
+          WITH KEY addrnumber = lw_t001w_sup-adrnr BINARY SEARCH.
+          IF sy-subrc = 0.
+            CLEAR lv_origin_address_ib.
+            CONCATENATE lw_adrc_sup-name1
+                        lw_adrc_sup-name2
+                        lw_adrc_sup-name3
+                        lw_adrc_sup-city1
+                        lw_adrc_sup-city2
+                        INTO lv_origin_address_ib SEPARATED BY ','.
+            lw_item_output_ib-orgin_address = lv_origin_address_ib.
+          ENDIF.
+        ENDIF.
+      ENDIF."IF sy-subrc = 0."READ TABLE lt_ekko_ib INTO lw_ekko_ib
+
+      CLEAR lw_ekpo_ib.
+      READ TABLE lt_ekpo_ib INTO lw_ekpo_ib WITH KEY ebeln = lw_input_ib-ebeln BINARY SEARCH.
+      IF sy-subrc = 0.
+        lw_item_output_ib-matnr = lw_ekpo_ib-matnr.
+        CLEAR lw_mara_ib.
+        READ TABLE lt_mara_ib INTO lw_mara_ib WITH KEY matnr = lw_ekpo_ib-matnr BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_item_output_ib-material_fr_grp = lw_mara_ib-mfrgr.
+          lw_item_output_ib-matkl = lw_mara_ib-matkl.
+          lw_item_output_ib-mtart = lw_mara_ib-mtart.
+          CLEAR lw_makt_ib.
+          READ TABLE lt_makt_ib INTO lw_makt_ib WITH KEY matnr = lw_mara_ib-matnr BINARY SEARCH.
+          IF sy-subrc = 0.
+            lw_item_output_ib-material_desc = lw_makt_ib-maktx.
+          ENDIF.
+        ENDIF.
+
+        CLEAR lw_t001w_ib.
+        READ TABLE lt_t001w_ib INTO lw_t001w_ib WITH KEY werks = lw_ekpo_ib-werks BINARY SEARCH.
+        IF sy-subrc = 0.
+          lw_item_output_ib-dest_name = lw_t001w_ib-name1.
+          lw_item_output_ib-dest_code = lw_t001w_ib-kunnr. " added by omkar more on 08.10.2024 CD:8076776 TR:RD2K9A4X6I
+          CLEAR lw_adrc_ib_da.
+          READ TABLE lt_adrc_ib_da INTO lw_adrc_ib_da WITH KEY addrnumber = lw_t001w_ib-adrnr BINARY SEARCH.
+          IF sy-subrc = 0.
+            CLEAR lv_origin_address_ib.
+            CONCATENATE lw_adrc_ib_da-name1
+                        lw_adrc_ib_da-name2
+                        lw_adrc_ib_da-name3
+                        lw_adrc_ib_da-city1
+                        lw_adrc_ib_da-city2
+                        lw_adrc_ib_da-post_code1
+                        INTO lv_dest_address_ib SEPARATED BY ','.
+            lw_item_output_ib-dest_address = lv_dest_address_ib.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+      lw_item_output_ib-ewb_no = lw_input_ib-eway_bill_no.
+      lw_item_output_ib-api_ewbvalidityto = lw_input_ib-eway_bill_date.
+
+      CLEAR lw_oigsi_ib.
+      READ TABLE lt_oigsi_ib INTO lw_oigsi_ib WITH KEY shnumber = lw_input_ib-shnumber BINARY SEARCH.
+      IF sy-subrc = 0.
+        lv_tabix_v = sy-tabix.
+        CLEAR lw_oigsi_ib.
+        LOOP AT lt_oigsi_ib INTO lw_oigsi_ib FROM lv_tabix_v.
+          IF lw_oigsi_ib-shnumber <> lw_input_ib-shnumber.
+            EXIT.
+          ELSE.
+            CLEAR lw_zptc_lrpo_ib.
+            READ TABLE lt_zptc_lrpo_ib INTO lw_zptc_lrpo_ib WITH KEY lr_no = lw_item_output_ib-lr_no
+                                                                     vbeln_d = lw_oigsi_ib-doc_number BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_item_output_ib-vbeln = lw_zptc_lrpo_ib-vbeln_d.
+              APPEND lw_item_output_ib TO et_items.
+
+            ENDIF.
+          ENDIF.
+        ENDLOOP.
+        CLEAR lw_item_output_ib.
+
+      ELSE.
+
+        CLEAR lw_vttp_ib.
+        READ TABLE lt_vttp_ib INTO lw_vttp_ib WITH KEY tknum = lw_input_ib-shnumber BINARY SEARCH.
+        IF sy-subrc = 0.
+          lv_tabix_v = sy-tabix.
+          LOOP AT lt_vttp_ib INTO lw_vttp_ib FROM lv_tabix_v.
+            IF lw_vttp_ib-tknum <> lw_input_ib-shnumber.
+              EXIT.
+            ELSE.
+              CLEAR lw_zptc_lrpo_ib.
+              READ TABLE lt_zptc_lrpo_ib INTO lw_zptc_lrpo_ib WITH KEY  lr_no = lw_item_output_ib-lr_no
+                                                                        vbeln_d = lw_vttp_ib-vbeln BINARY SEARCH.
+              IF sy-subrc = 0.
+                lw_item_output_ib-vbeln = lw_zptc_lrpo_ib-vbeln_d.
+                APPEND lw_item_output_ib TO et_items.
+              ENDIF.
+            ENDIF.
+          ENDLOOP.
+          CLEAR lw_item_output_ib.
+        ENDIF.
+      ENDIF.
+
+*      IF et_items[] IS INITIAL. "Commented By kalpesh/Aakash ,Code can be uncomment in future.
+*        APPEND lw_item_output_ib TO et_items.
+*        CLEAR lw_item_output_ib.
+*      ENDIF.
+
+      "Shipment Device Details
+      CLEAR lw_zvtsveh_ib.
+      READ TABLE lt_zvtsveh_ib INTO lw_zvtsveh_ib WITH KEY vehicle = lw_input_ib-vehicle_no BINARY SEARCH.
+      IF sy-subrc = 0.
+        CLEAR lv_tabix.
+        LOOP AT lt_zvtsveh_ib INTO lw_zvtsveh_ib FROM lv_tabix.
+          IF lw_zvtsveh_ib-vehicle <> lw_input_ib-vehicle_no.
+            EXIT.
+          ELSE.
+            lw_device_details_ib-vehicle = lw_zvtsveh_ib-vehicle.
+            lw_device_details_ib-device = lw_zvtsveh_ib-device.
+            lw_device_details_ib-dest_vendor = lw_zvtsveh_ib-dest_vendor.
+            CLEAR lw_lfa1_zvts.
+            READ TABLE lt_lfa1_zvts INTO lw_lfa1_zvts WITH KEY lifnr = lw_zvtsveh_ib-dest_vendor BINARY SEARCH.
+            IF sy-subrc = 0.
+              lw_device_details_ib-name1 = lw_lfa1_zvts-name1.
+            ENDIF.
+            APPEND lw_device_details_ib TO et_device_details.
+            CLEAR lw_device_details_ib.
+          ENDIF.
+        ENDLOOP.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+  """BOC BY kalpesh/Akash 16.10.2024
+
+
+  LOOP AT et_header ASSIGNING <ls_header> .
+    IF <ls_header> IS ASSIGNED.
+      CLEAR: lv_header_matkl, lv_bus_found, lw_item_output_bus.
+      lv_header_matkl = <ls_header>-matkl.
+      IF lv_header_matkl IS INITIAL.
+        READ TABLE et_items INTO lw_item_output_bus WITH KEY shnumber = <ls_header>-shnumber.
+        IF sy-subrc = 0.
+          lv_header_matkl = lw_item_output_bus-matkl.
+        ENDIF.
+      ENDIF.
+
+      CLEAR lw_zlog_exec_var_bus.
+      LOOP AT lt_zlog_exec_var_bus INTO lw_zlog_exec_var_bus WHERE name = lc_business_exw
+                                                               AND active = 'X'.
+        UNASSIGN: <lv_cfg_shtype>, <lv_cfg_matkl>.
+        ASSIGN COMPONENT 'SHTYPE' OF STRUCTURE lw_zlog_exec_var_bus TO <lv_cfg_shtype>.
+        IF sy-subrc <> 0.
+          ASSIGN COMPONENT 'SHTYP' OF STRUCTURE lw_zlog_exec_var_bus TO <lv_cfg_shtype>.
+        ENDIF.
+
+        ASSIGN COMPONENT 'ZZPMATKL1' OF STRUCTURE lw_zlog_exec_var_bus TO <lv_cfg_matkl>.
+        IF sy-subrc <> 0.
+          ASSIGN COMPONENT 'ZZPMATKL' OF STRUCTURE lw_zlog_exec_var_bus TO <lv_cfg_matkl>.
+        ENDIF.
+        IF sy-subrc <> 0.
+          ASSIGN COMPONENT 'MATKL' OF STRUCTURE lw_zlog_exec_var_bus TO <lv_cfg_matkl>.
+        ENDIF.
+
+        IF <lv_cfg_shtype> IS ASSIGNED AND
+           <lv_cfg_matkl> IS ASSIGNED AND
+           <ls_header>-shtyp = <lv_cfg_shtype> AND
+           lv_header_matkl = <lv_cfg_matkl>.
+          <ls_header>-business_id = lw_zlog_exec_var_bus-remarks.
+          <ls_header>-subusiness_id = lw_zlog_exec_var_bus-ewb_uom_d.
+          CLEAR <ls_header>-subformat_code.
+          lv_bus_found = abap_true.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+
+      IF lv_bus_found = abap_true.
+        CLEAR : lt_bus_details[] , lt_tknum[].
+        CONTINUE.
+      ENDIF.
+
+      lw_tknum-tknum = <ls_header>-shnumber.
+      APPEND lw_tknum TO lt_tknum.
+      CLEAR : lw_tknum.
+
+      CALL FUNCTION 'Z_SCM_GET_BUSINESS'
+        EXPORTING
+          it_tknum       = lt_tknum
+        IMPORTING
+          et_bus_details = lt_bus_details.
+      IF lt_bus_details IS NOT INITIAL.
+        CLEAR : lw_bus_details .
+        READ TABLE lt_bus_details INTO lw_bus_details INDEX 1. "Always single data against one shipment.
+        IF sy-subrc = 0.
+          <ls_header>-business_id = lw_bus_details-business_id.
+          <ls_header>-subusiness_id = lw_bus_details-subusiness_id.
+          <ls_header>-subformat_code = lw_bus_details-subformat_code.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+    CLEAR : lt_bus_details[] , lt_tknum[].
+  ENDLOOP.
+  IF <ls_header> IS ASSIGNED.
+    UNASSIGN <ls_header>.
+  ENDIF.
+  """EOC BY kalpesh/Akash 16.10.2024
+ENDFUNCTION.
